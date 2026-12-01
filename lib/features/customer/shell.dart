@@ -245,7 +245,7 @@ class _Location extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Pickup & local delivery',
+              'Pickup & delivery areas',
               style: TextStyle(fontSize: 11, color: mutedColor(context)),
             ),
             const Text(

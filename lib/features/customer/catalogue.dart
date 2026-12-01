@@ -17,6 +17,9 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(categoriesProvider);
     final products = ref.watch(productsProvider);
+    final zones =
+        ref.watch(zonesProvider).valueOrNull ?? const <DeliveryZone>[];
+    final canDeliver = zones.any(allowsHomeDelivery);
     final isMobile = MediaQuery.sizeOf(context).width < customerDesktop;
     final previousOrders = ref.watch(ordersProvider).valueOrNull ?? [];
     return CustomerPage(
@@ -52,9 +55,9 @@ class HomeScreen extends ConsumerWidget {
           const SearchField(),
           const SizedBox(height: 14),
         ],
-        const _HeroBanner(),
+        _HeroBanner(canDeliver: canDeliver),
         const SizedBox(height: 24),
-        const _StoreServices(),
+        _StoreServices(canDeliver: canDeliver),
         const SizedBox(height: 29),
         _SectionHeader(
           title: 'Shop by category',
@@ -202,7 +205,8 @@ class HomeScreen extends ConsumerWidget {
 }
 
 class _HeroBanner extends StatelessWidget {
-  const _HeroBanner();
+  const _HeroBanner({required this.canDeliver});
+  final bool canDeliver;
 
   @override
   Widget build(BuildContext context) {
@@ -242,9 +246,11 @@ class _HeroBanner extends StatelessWidget {
               const SizedBox(height: 13),
               title,
               const SizedBox(height: 13),
-              const Text(
-                'Bread, buttery khari and something sweet. Order for pickup or local delivery.',
-                style: TextStyle(
+              Text(
+                canDeliver
+                    ? 'Bread, buttery khari and something sweet. Order for pickup or local delivery.'
+                    : 'Bread, buttery khari and something sweet. Order ahead for free store pickup.',
+                style: const TextStyle(
                   color: BakeryColors.muted,
                   fontSize: 15,
                   height: 1.4,
@@ -304,7 +310,8 @@ class _HeroBanner extends StatelessWidget {
 }
 
 class _StoreServices extends StatelessWidget {
-  const _StoreServices();
+  const _StoreServices({required this.canDeliver});
+  final bool canDeliver;
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +324,8 @@ class _StoreServices extends StatelessWidget {
         children: [
           for (final service in [
             (Icons.storefront_outlined, 'Free store pickup'),
-            (Icons.delivery_dining_outlined, 'Local home delivery'),
+            if (canDeliver)
+              (Icons.delivery_dining_outlined, 'Local home delivery'),
             (Icons.payments_outlined, 'Pay in cash'),
           ])
             Row(

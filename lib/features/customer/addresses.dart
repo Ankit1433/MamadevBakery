@@ -84,7 +84,7 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
     final zones = ref.watch(zonesProvider);
     final active =
         (zones.valueOrNull ?? <DeliveryZone>[])
-            .where((zone) => zone.active && !zone.preorderOnly)
+            .where(allowsHomeDelivery)
             .toList();
     final selected = active.where((zone) => zone.id == _zoneId).firstOrNull;
     return AlertDialog(

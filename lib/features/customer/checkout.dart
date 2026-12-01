@@ -139,6 +139,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       );
     }
     final delivery = _fulfillment == Fulfillment.delivery;
+    final zones = ref.watch(zonesProvider).valueOrNull;
+    final deliveryUnavailable = zones != null && !zones.any(allowsHomeDelivery);
     final savedAddresses =
         delivery && user != null ? ref.watch(addressesProvider) : null;
     final list = savedAddresses?.valueOrNull ?? <Address>[];
@@ -150,7 +152,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 list.firstOrNull)
             : null;
     final request = _request(cart, selectedAddress);
-    final canQuote = user != null && (!delivery || selectedAddress != null);
+    final canQuote =
+        user != null &&
+        (!delivery || (!deliveryUnavailable && selectedAddress != null));
     if (canQuote) {
       final signature = _signature(request, user);
       if (_quoteSignature != signature || _quote == null) {
@@ -198,7 +202,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     label: const Text('Home delivery'),
                     selected: delivery,
                     onSelected:
-                        _placing
+                        _placing || deliveryUnavailable
                             ? null
                             : (_) => setState(() {
                               _fulfillment = Fulfillment.delivery;
@@ -208,7 +212,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ],
               ),
               const SizedBox(height: 16),
-              if (!delivery)
+              if (deliveryUnavailable)
+                const Text(
+                  'Home delivery is currently unavailable. Pick up for free at $bakeryLocation.',
+                )
+              else if (!delivery)
                 const Text('Pick up for free at $bakeryLocation.')
               else if (user == null)
                 const Text('Sign in to choose or add a delivery address.')
@@ -334,8 +342,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               child: const Text('Sign in to continue'),
             )
           else if (!canQuote)
-            const Text(
-              'Choose a delivery address to check availability and see your total.',
+            Text(
+              deliveryUnavailable
+                  ? 'Select store pickup to continue.'
+                  : 'Choose a delivery address to check availability and see your total.',
             )
           else
             FutureBuilder<Quote>(

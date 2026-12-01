@@ -297,6 +297,8 @@ class QuantityControl extends StatelessWidget {
   }
 }
 
+bool allowsHomeDelivery(DeliveryZone zone) => zone.active && !zone.preorderOnly;
+
 String fulfillmentLabel(Fulfillment fulfillment) => switch (fulfillment) {
   Fulfillment.pickup => 'Store pickup',
   Fulfillment.delivery => 'Home delivery',
