@@ -6,7 +6,7 @@ import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
-import 'cart.dart';
+import 'cart_state.dart';
 import 'widgets.dart';
 
 class CustomerShell extends ConsumerWidget {
@@ -273,14 +273,16 @@ class _CartIcon extends StatelessWidget {
   );
 }
 
-String catalogueLocation({String query = '', String category = ''}) =>
-    Uri(
-      path: BakeryRoutes.categories,
-      queryParameters: {
-        if (query.trim().isNotEmpty) 'q': query.trim(),
-        if (category.isNotEmpty) 'category': category,
-      },
-    ).toString();
+String catalogueLocation({String query = '', String category = ''}) {
+  final parameters = {
+    if (query.trim().isNotEmpty) 'q': query.trim(),
+    if (category.isNotEmpty) 'category': category,
+  };
+  return Uri(
+    path: BakeryRoutes.categories,
+    queryParameters: parameters.isEmpty ? null : parameters,
+  ).toString();
+}
 
 class SearchField extends StatefulWidget {
   const SearchField({

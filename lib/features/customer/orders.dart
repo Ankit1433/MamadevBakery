@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
 import 'cart.dart';
+import 'cart_state.dart';
 import 'profile.dart';
 import 'widgets.dart';
 

@@ -6,7 +6,7 @@ import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
-import 'cart.dart';
+import 'cart_state.dart';
 import 'shell.dart';
 import 'widgets.dart';
 
@@ -392,43 +392,46 @@ class _CategoryTiles extends StatelessWidget {
         };
         final width =
             (constraints.maxWidth - (columns - 1) * 10) / columns - 0.01;
-        final visible = categories.take(columns).toList();
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final category in visible)
-              SizedBox(
-                width: width,
-                child: InkWell(
-                  onTap:
-                      () =>
-                          context.go(catalogueLocation(category: category.id)),
-                  borderRadius: BorderRadius.circular(15),
-                  child: Column(
-                    children: [
-                      AspectRatio(
-                        aspectRatio: 1.16,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: BakeryPhoto(category.image),
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              for (final category in categories)
+                SizedBox(
+                  width: width,
+                  child: InkWell(
+                    onTap:
+                        () => context.go(
+                          catalogueLocation(category: category.id),
                         ),
-                      ),
-                      const SizedBox(height: 7),
-                      Text(
-                        category.name,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          height: 1.22,
+                    borderRadius: BorderRadius.circular(15),
+                    child: Column(
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 1.16,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: BakeryPhoto(category.image),
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 7),
+                        Text(
+                          category.name,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            height: 1.22,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -462,7 +465,9 @@ class _CatalogueResults extends ConsumerStatefulWidget {
 }
 
 class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
+  static const _pageSize = 24;
   late String _query = widget.initialQuery;
+  int _visibleProducts = _pageSize;
 
   @override
   Widget build(BuildContext context) {
@@ -490,7 +495,11 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
           key: const ValueKey('catalogue-search'),
           initialQuery: widget.initialQuery,
           category: widget.categoryId,
-          onChanged: (value) => setState(() => _query = value),
+          onChanged:
+              (value) => setState(() {
+                _query = value;
+                _visibleProducts = _pageSize;
+              }),
         ),
         const SizedBox(height: 15),
         categories.when(
@@ -558,7 +567,19 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
                     detail: 'Try a different search or category.',
                   )
                 else
-                  ProductGrid(products: matches),
+                  ProductGrid(
+                    products: matches.take(_visibleProducts).toList(),
+                  ),
+                if (matches.length > _visibleProducts) ...[
+                  const SizedBox(height: 16),
+                  Center(
+                    child: OutlinedButton(
+                      onPressed:
+                          () => setState(() => _visibleProducts += _pageSize),
+                      child: const Text('Show more products'),
+                    ),
+                  ),
+                ],
               ],
             );
           },
@@ -737,7 +758,7 @@ class ProductCard extends ConsumerWidget {
                         onRemove:
                             () => controller.setQuantity(product, quantity - 1),
                         onAdd:
-                            quantity >= product.stock
+                            quantity >= orderableQuantity(product)
                                 ? null
                                 : () => controller.add(product),
                       ),
@@ -855,7 +876,7 @@ class _ProductOverviewState extends ConsumerState<_ProductOverview> {
     final current = ref.watch(
       cartProvider.select((cart) => cart[product.id] ?? 0),
     );
-    final available = product.stock - current;
+    final available = orderableQuantity(product) - current;
     final quantity = _requested.clamp(1, available < 1 ? 1 : available);
     final photo = AspectRatio(
       aspectRatio: 1.35,

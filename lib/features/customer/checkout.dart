@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../../core/routes.dart';
 import 'addresses.dart';
 import 'cart.dart';
+import 'cart_state.dart';
 import 'widgets.dart';
 
 const _couponsEnabled = bool.fromEnvironment('ENABLE_COUPONS');
