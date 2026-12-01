@@ -1,49 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_bakery/app.dart';
-import 'package:smart_bakery/core/providers.dart';
 import 'package:smart_bakery/core/routes.dart';
-import 'package:smart_bakery/data/demo_repository.dart';
 
-Future<DemoBakeryRepository> mountApp(
-  WidgetTester tester, {
-  required Size size,
-  bool customer = false,
-}) async {
-  await tester.binding.setSurfaceSize(size);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
-  SharedPreferences.setMockInitialValues({});
-  final repository = DemoBakeryRepository(
-    await SharedPreferences.getInstance(),
-  );
-  if (customer) {
-    await repository.signInDemo();
-  }
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [repositoryProvider.overrideWithValue(repository)],
-      child: const SmartBakeryApp(),
-    ),
-  );
-  await tester.pumpAndSettle();
-  return repository;
-}
-
-Future<void> goTo(WidgetTester tester, String route) async {
-  final context = tester.element(find.byType(Scaffold).first);
-  GoRouter.of(context).go(route);
-  await tester.pumpAndSettle();
-}
+import 'support/demo_app.dart';
+import 'support/pickup_flow.dart';
 
 void main() {
   for (final size in [const Size(390, 844), const Size(1440, 1000)]) {
     testWidgets('catalogue search works at ${size.width.toInt()} px', (
       tester,
     ) async {
-      final repository = await mountApp(tester, size: size);
+      final repository = await mountDemoApp(tester, size: size);
       final product = (await repository.products()).firstWhere((entry) {
         return entry.stock > 0;
       });
@@ -60,10 +27,14 @@ void main() {
     });
   }
 
+  testWidgets('mobile checkout places and tracks a pickup order', (tester) {
+    return exercisePickupFlow(tester, size: const Size(390, 844));
+  });
+
   testWidgets('admin offers staff sign-in and then opens the dashboard', (
     tester,
   ) async {
-    final repository = await mountApp(tester, size: const Size(1180, 900));
+    final repository = await mountDemoApp(tester, size: const Size(1180, 900));
     await goTo(tester, BakeryRoutes.admin);
 
     expect(
@@ -81,7 +52,7 @@ void main() {
   testWidgets('a signed-in customer cannot see the admin dashboard', (
     tester,
   ) async {
-    await mountApp(tester, size: const Size(390, 844), customer: true);
+    await mountDemoApp(tester, size: const Size(390, 844), customer: true);
     await goTo(tester, BakeryRoutes.admin);
 
     expect(

@@ -22,9 +22,15 @@ check_bytes() {
 check_bytes 'Compressed Dart bundle' "$(gzip -cn "$script" | wc -c)" 1048576
 
 total=0
+count=0
 while IFS= read -r -d '' image; do
   size=$(wc -c <"$image")
   check_bytes "Image ${image##*/}" "$size" 307200
   total=$((total + size))
+  count=$((count + 1))
 done < <(find "$image_dir" -type f -print0)
+if (( count == 0 )); then
+  printf 'No bundled bakery images found.\n' >&2
+  exit 1
+fi
 check_bytes 'Bundled bakery images' "$total" 1572864
