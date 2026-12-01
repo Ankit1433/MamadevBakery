@@ -23,6 +23,7 @@ abstract interface class BakeryRepository {
 
   Future<void> saveProduct(Product product);
   Future<void> saveCategory(Category category);
+  Future<List<InventoryMovement>> inventoryMovements(String productId);
   Future<void> adjustStock(
     String productId,
     int delta,

@@ -66,6 +66,21 @@ class Product {
   final DateTime? expiresAt;
 }
 
+class InventoryMovement {
+  const InventoryMovement({
+    required this.delta,
+    required this.kind,
+    required this.reason,
+    required this.createdAt,
+    this.expiresAt,
+    this.orderId = '',
+  });
+  final int delta;
+  final String kind, reason, orderId;
+  final DateTime createdAt;
+  final DateTime? expiresAt;
+}
+
 class DeliveryZone {
   const DeliveryZone(
     this.id,
