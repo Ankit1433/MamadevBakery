@@ -14,6 +14,7 @@ import '../../core/routes.dart';
 
 part 'dashboard.dart';
 part 'catalogue.dart';
+part 'stock_history.dart';
 part 'orders.dart';
 part 'sales.dart';
 part 'translations.dart';

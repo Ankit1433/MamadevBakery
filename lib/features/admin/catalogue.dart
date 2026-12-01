@@ -65,6 +65,11 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     if (saved == true && mounted) _refreshProducts(ref);
   }
 
+  Future<void> _history(Product product) => _showAdminDialog<void>(
+    context: context,
+    builder: (_) => _StockHistory(product: product, copy: widget.copy),
+  );
+
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
@@ -215,6 +220,7 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                               )
                               : null,
                       adjust: () => _stock(shown[index]),
+                      history: inventory ? () => _history(shown[index]) : null,
                     ),
                   ],
                   if (shown.length > _visible)
@@ -240,13 +246,14 @@ class _ProductTile extends StatelessWidget {
     required this.copy,
     required this.edit,
     required this.adjust,
+    required this.history,
   });
 
   final Product product;
   final String category;
   final bool inventory;
   final _Copy copy;
-  final VoidCallback? edit;
+  final VoidCallback? edit, history;
   final VoidCallback adjust;
 
   @override
@@ -299,6 +306,12 @@ class _ProductTile extends StatelessWidget {
               tooltip: copy('Edit product'),
               icon: const Icon(Icons.edit_outlined),
               onPressed: edit,
+            ),
+          if (history != null)
+            IconButton(
+              tooltip: copy('Stock history'),
+              icon: const Icon(Icons.history_outlined),
+              onPressed: history,
             ),
           IconButton(
             tooltip: copy('Adjust stock'),
