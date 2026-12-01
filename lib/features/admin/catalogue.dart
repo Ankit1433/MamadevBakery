@@ -323,11 +323,18 @@ class _AdminImage extends StatelessWidget {
     );
     Widget onError(BuildContext context, Object error, StackTrace? stack) =>
         fallback;
+    final inline = image.startsWith('data:') ? Uri.tryParse(image)?.data : null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: SizedBox.square(
         dimension: 47,
         child: switch (image) {
+          _ when inline != null && inline.mimeType.startsWith('image/') =>
+            Image.memory(
+              inline.contentAsBytes(),
+              fit: BoxFit.cover,
+              errorBuilder: onError,
+            ),
           _ when image.startsWith('assets/') => Image.asset(
             image,
             fit: BoxFit.cover,
@@ -460,11 +467,14 @@ class _ProductEditorState extends State<_ProductEditor> {
   late String _category;
   late bool _vegetarian, _active, _featured;
   bool _uploading = false;
+  String? _storedImage;
 
   @override
   void initState() {
     super.initState();
     final product = widget.product;
+    final image = product?.image ?? '';
+    if (image.startsWith('data:')) _storedImage = image;
     _fields = {
       'Name': TextEditingController(text: product?.name),
       'Brand': TextEditingController(text: product?.brand),
@@ -483,7 +493,9 @@ class _ProductEditorState extends State<_ProductEditor> {
         text: '${product?.lowStock ?? 5}',
       ),
       'Barcode': TextEditingController(text: product?.barcode),
-      'Image URL or asset path': TextEditingController(text: product?.image),
+      'Image URL or asset path': TextEditingController(
+        text: _storedImage == null ? image : '',
+      ),
     };
     _category =
         widget.categories.any((category) => category.id == product?.categoryId)
@@ -522,7 +534,14 @@ class _ProductEditorState extends State<_ProductEditor> {
         throw const BakeryException('The selected image could not be read.');
       }
       final image = await widget.onUpload(file.name, bytes);
-      if (mounted) _fields['Image URL or asset path']!.text = image;
+      if (!mounted) return;
+      if (image.startsWith('data:')) {
+        _fields['Image URL or asset path']!.clear();
+        setState(() => _storedImage = image);
+      } else {
+        _fields['Image URL or asset path']!.text = image;
+        setState(() => _storedImage = null);
+      }
     });
     if (mounted) setState(() => _uploading = false);
   }
@@ -552,7 +571,7 @@ class _ProductEditorState extends State<_ProductEditor> {
         description: _value('Description'),
         brand: _value('Brand'),
         size: _value('Pack size'),
-        image: _value('Image URL or asset path'),
+        image: _storedImage ?? _value('Image URL or asset path'),
         ingredients: _value('Ingredients'),
         allergens: _value('Allergens'),
         barcode: _value('Barcode'),
@@ -607,11 +626,28 @@ class _ProductEditorState extends State<_ProductEditor> {
         _input(_fields['Barcode']!, copy, 'Barcode'),
         for (final label in ['Description', 'Ingredients', 'Allergens'])
           _input(_fields[label]!, copy, label, lines: 2),
-        _input(
-          _fields['Image URL or asset path']!,
-          copy,
-          'Image URL or asset path',
+        TextFormField(
+          controller: _fields['Image URL or asset path'],
+          decoration: InputDecoration(
+            labelText: copy('Image URL or asset path'),
+          ),
+          onChanged: (_) {
+            if (_storedImage != null) setState(() => _storedImage = null);
+          },
         ),
+        if (_storedImage != null)
+          Row(
+            children: [
+              _AdminImage(_storedImage!),
+              const SizedBox(width: 8),
+              Expanded(child: Text(copy('Image uploaded'))),
+              IconButton(
+                tooltip: copy('Remove image'),
+                onPressed: () => setState(() => _storedImage = null),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(

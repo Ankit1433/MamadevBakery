@@ -108,6 +108,8 @@ const _gujarati = <String, String>{
   'Low-stock alert at': 'ઓછા સ્ટોકની ચેતવણી',
   'Barcode': 'બારકોડ',
   'Image URL or asset path': 'ચિત્રનું સરનામું',
+  'Image uploaded': 'ચિત્ર અપલોડ થયું',
+  'Remove image': 'ચિત્ર દૂર કરો',
   'Upload image': 'ચિત્ર અપલોડ કરો',
   'Vegetarian': 'શાકાહારી',
   'Active': 'સક્રિય',
