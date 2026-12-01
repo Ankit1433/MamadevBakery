@@ -61,7 +61,7 @@ class CustomerPage extends StatelessWidget {
   }
 }
 
-class BakeryPhoto extends StatelessWidget {
+class BakeryPhoto extends StatefulWidget {
   const BakeryPhoto(
     this.source, {
     super.key,
@@ -74,39 +74,69 @@ class BakeryPhoto extends StatelessWidget {
   final Alignment alignment;
 
   @override
+  State<BakeryPhoto> createState() => _BakeryPhotoState();
+}
+
+class _BakeryPhotoState extends State<BakeryPhoto> {
+  late ImageProvider<Object>? _image = _resolve(widget.source);
+
+  @override
+  void didUpdateWidget(covariant BakeryPhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.source != oldWidget.source) {
+      _image = _resolve(widget.source);
+    }
+  }
+
+  ImageProvider<Object>? _resolve(String source) {
+    if (source.startsWith('assets/')) return AssetImage(source);
+
+    final uri = Uri.tryParse(source);
+    if (uri == null) return null;
+    if (uri.scheme == 'https' || uri.scheme == 'http') {
+      return NetworkImage(source);
+    }
+
+    final inline = uri.data;
+    if (inline != null &&
+        inline.isBase64 &&
+        const {
+          'image/png',
+          'image/jpeg',
+          'image/webp',
+        }.contains(inline.mimeType)) {
+      try {
+        return MemoryImage(inline.contentAsBytes());
+      } on FormatException {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final fallback = ColoredBox(
-      color: Theme.of(context).colorScheme.secondaryContainer,
+      color: colors.secondaryContainer,
       child: Center(
         child: Icon(
           Icons.bakery_dining_outlined,
-          color: Theme.of(context).colorScheme.onSecondaryContainer,
+          color: colors.onSecondaryContainer,
           size: 38,
         ),
       ),
     );
-    final uri = Uri.tryParse(source);
-    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-      return Image.network(
-        source,
-        fit: fit,
-        alignment: alignment,
-        width: double.infinity,
-        height: double.infinity,
-        errorBuilder: (_, __, ___) => fallback,
-      );
-    }
-    if (source.startsWith('assets/')) {
-      return Image.asset(
-        source,
-        fit: fit,
-        alignment: alignment,
-        width: double.infinity,
-        height: double.infinity,
-        errorBuilder: (_, __, ___) => fallback,
-      );
-    }
-    return fallback;
+    final image = _image;
+    if (image == null) return fallback;
+    return Image(
+      image: image,
+      fit: widget.fit,
+      alignment: widget.alignment,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (_, __, ___) => fallback,
+    );
   }
 }
 
