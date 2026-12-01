@@ -16,23 +16,20 @@ final cartProvider = StateNotifierProvider<CartController, Map<String, int>>(
 );
 
 class CartController extends StateNotifier<Map<String, int>> {
-  CartController({SharedPreferences? preferences})
-    : _preferences =
-          preferences == null
-              ? SharedPreferences.getInstance()
-              : Future.value(preferences),
+  CartController({SharedPreferencesAsync? preferences})
+    : _preferences = preferences ?? SharedPreferencesAsync(),
       super(const {}) {
     unawaited(_restore());
   }
 
   static const _storageKey = 'bakery.customer.cart';
-  final Future<SharedPreferences> _preferences;
+  final SharedPreferencesAsync _preferences;
   Future<void> _writes = Future.value();
   bool _changed = false;
 
   Future<void> _restore() async {
     try {
-      final stored = (await _preferences).getString(_storageKey);
+      final stored = await _preferences.getString(_storageKey);
       if (stored == null || !mounted || _changed) return;
       final decoded = jsonDecode(stored);
       if (decoded is! Map<String, dynamic>) return;
@@ -54,7 +51,7 @@ class CartController extends StateNotifier<Map<String, int>> {
     final encoded = jsonEncode(next);
     _writes = _writes.then((_) async {
       try {
-        await (await _preferences).setString(_storageKey, encoded);
+        await _preferences.setString(_storageKey, encoded);
       } catch (_) {
         // Keep the in-memory cart usable if local storage fails.
       }
