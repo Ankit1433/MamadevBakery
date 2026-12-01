@@ -26,7 +26,7 @@ ThemeData bakeryTheme(Brightness brightness) {
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'Roboto',
-    fontFamilyFallback: const ['NotoSansGujarati'],
+    fontFamilyFallback: const ['NotoSansGujarati', 'NotoSansDevanagari'],
     colorScheme: colors,
     scaffoldBackgroundColor: colors.surface,
     inputDecorationTheme: InputDecorationTheme(

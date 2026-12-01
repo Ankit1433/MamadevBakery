@@ -7,32 +7,38 @@ import 'app.dart';
 import 'core/design.dart';
 import 'core/providers.dart';
 import 'core/repository.dart';
+import 'core/runtime_config.dart';
 import 'data/demo_repository.dart';
 import 'data/supabase_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  const url = String.fromEnvironment('SUPABASE_URL');
-  const publicKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
   try {
+    final config = RuntimeConfig.fromClientSettings(
+      url: const String.fromEnvironment('SUPABASE_URL'),
+      publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+      requireConnectedBackend: const bool.fromEnvironment(
+        'REQUIRE_CONNECTED_BACKEND',
+      ),
+    );
     final BakeryRepository repository;
-    if (url.isEmpty && publicKey.isEmpty) {
+    SupabaseClient? client;
+    if (config.isDemo) {
       repository = DemoBakeryRepository(await SharedPreferences.getInstance());
     } else {
-      if (url.isEmpty || publicKey.isEmpty) {
-        throw const FormatException(
-          'Both Supabase settings must be configured.',
-        );
-      }
       final configured = await Supabase.initialize(
-        url: url,
-        publishableKey: publicKey,
+        url: config.url,
+        publishableKey: config.publishableKey,
       );
-      repository = SupabaseBakeryRepository(configured.client);
+      client = configured.client;
+      repository = SupabaseBakeryRepository(client);
     }
     runApp(
       ProviderScope(
-        overrides: [repositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          repositoryProvider.overrideWithValue(repository),
+          connectedClientProvider.overrideWithValue(client),
+        ],
         child: const SmartBakeryApp(),
       ),
     );

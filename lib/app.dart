@@ -90,7 +90,7 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
-    title: bakeryName,
+    title: ref.watch(storeNameProvider),
     debugShowCheckedModeBanner: false,
     routerConfig: _router,
     theme: bakeryTheme(Brightness.light),

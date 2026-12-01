@@ -46,3 +46,6 @@ enable_confirmations = true
 
 [functions.razorpay-webhook]
 verify_jwt = false # Razorpay authenticates requests with the webhook signature.
+
+[functions.razorpay-checkout]
+verify_jwt = false # The function verifies its user, callback, or scheduler authentication.

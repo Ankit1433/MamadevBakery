@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models.dart';
 import 'repository.dart';
 
@@ -48,3 +49,54 @@ const bakeryName = String.fromEnvironment(
 );
 const bakeryLocation = 'Udhna Teen Rasta, Surat';
 const supportWhatsApp = String.fromEnvironment('BAKERY_WHATSAPP');
+
+/// Null for the local demo. Connected features use the signed-in user's client.
+final connectedClientProvider = Provider<SupabaseClient?>((_) => null);
+
+class StorefrontSettings {
+  const StorefrontSettings({
+    this.name = bakeryName,
+    this.whatsApp = supportWhatsApp,
+    this.address = bakeryLocation,
+    this.hours = '',
+    this.acceptingOrders = true,
+  });
+
+  factory StorefrontSettings.fromJson(Map<String, dynamic> data) {
+    String value(String key, String fallback) {
+      final field = data[key];
+      return field is String && field.trim().isNotEmpty ? field : fallback;
+    }
+
+    return StorefrontSettings(
+      name: value('name', bakeryName),
+      whatsApp: value('whatsapp', supportWhatsApp),
+      address: value('address', bakeryLocation),
+      hours: value('hours', ''),
+      acceptingOrders: data['accepting_orders'] != false,
+    );
+  }
+
+  final String name, whatsApp, address, hours;
+  final bool acceptingOrders;
+}
+
+final storefrontProvider = FutureProvider<StorefrontSettings>((ref) async {
+  final client = ref.watch(connectedClientProvider);
+  if (client == null) return const StorefrontSettings();
+  final settings = await client.rpc('get_storefront_settings');
+  return StorefrontSettings.fromJson(
+    Map<String, dynamic>.from(settings as Map),
+  );
+});
+
+final storeNameProvider = Provider<String>(
+  (ref) => ref.watch(storefrontProvider).valueOrNull?.name ?? bakeryName,
+);
+final storeWhatsAppProvider = Provider<String>(
+  (ref) =>
+      ref.watch(storefrontProvider).valueOrNull?.whatsApp ?? supportWhatsApp,
+);
+final storeAddressProvider = Provider<String>(
+  (ref) => ref.watch(storefrontProvider).valueOrNull?.address ?? bakeryLocation,
+);
