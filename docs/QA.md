@@ -5,11 +5,11 @@ Run local checks from the project root after fetching dependencies.
 ```sh
 flutter analyze
 flutter test
-flutter build web
+flutter build web --no-web-resources-cdn
 scripts/qa/web-budget.sh
 ```
 
-The Flutter tests cover paise amounts, status rules, demo sign-in and role checks, persistent inventory and order records, retry handling, concurrent checkout, and catalogue search at 390 px and 1440 px. The web size check enforces a 1 MiB gzip limit on the Dart bundle, a 300 KiB limit per bakery image, and a 1.5 MiB limit for bakery photography. Browser transfer depends on the renderer and fonts as well as the app bundle.
+The Flutter tests cover paise amounts, status rules, demo sign-in and role checks, persistent inventory and order records, expiry-aware inventory movements, retry handling, concurrent checkout, catalogue search at 390 px and 1440 px, and an end-to-end mobile pickup order. The web size check enforces a 1 MiB gzip limit on the Dart bundle, a 300 KiB limit per bakery image, and a 1.5 MiB limit for bakery photography. Browser transfer depends on the renderer and fonts as well as the app bundle.
 
 ## Browser integration
 
@@ -39,5 +39,7 @@ PGHOST=127.0.0.1 PGPORT=54322 PGUSER=postgres PGDATABASE=postgres \
 ```
 
 The SQL assertions exercise real PostgreSQL role and RLS policies, profile creation, private supplier costs, delivery minimums and locality matching, server pricing, order retries, customer order isolation, and cancellation stock restoration. The concurrency check confirms one database session is blocked by the other before allowing the pickup transaction to commit, then verifies the counter sale fails and only one unit is deducted.
+
+Payment database checks exercise the disabled feature flag, server-only capture permission, exact paise amounts, and idempotent event receipt. They use a test fixture and leave the payment feature disabled.
 
 The PostgreSQL container covers migrations, role enforcement, and inventory behavior. A local Supabase stack exercises GoTrue, PostgREST, Storage, and Realtime service wiring. Hosted deployment needs a separate smoke test against its own configuration.

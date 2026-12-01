@@ -146,6 +146,13 @@ begin
   exception when insufficient_privilege then
     null;
   end;
+
+  begin
+    perform public.list_inventory_movements(product_id);
+    raise exception 'A customer received stock movement history';
+  exception when insufficient_privilege then
+    null;
+  end;
 end
 $$;
 
@@ -179,6 +186,7 @@ declare
   order_data jsonb;
   counter_sale jsonb;
   restored_stock integer;
+  recorded_stock jsonb;
 begin
   begin
     perform public.update_order(order_id, 'delivered');
@@ -205,6 +213,13 @@ begin
   where value->>'id' = product_id::text;
   if restored_stock is distinct from current_setting('qa.stock_before')::integer then
     raise exception 'Cancelling the paid order did not restore the reserved stock';
+  end if;
+
+  select jsonb_agg(value order by value->>'kind') into recorded_stock
+  from jsonb_array_elements(public.list_inventory_movements(product_id))
+  where value->>'order_id' = order_id::text;
+  if recorded_stock is null or not recorded_stock @> '[{"kind":"sale","delta":-5},{"kind":"restore","delta":5}]'::jsonb then
+    raise exception 'Staff inventory history is missing order sales or restores';
   end if;
 
   counter_sale := public.place_order(jsonb_build_object(

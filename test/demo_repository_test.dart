@@ -169,6 +169,73 @@ void main() {
     },
   );
 
+  test(
+    'stock is sold earliest expiry first and restored to its batches',
+    () async {
+      await repository.signInDemo(admin: true);
+      final product = (await repository.products()).firstWhere((item) {
+        return item.stock > 0;
+      });
+      final now = DateTime.now().toUtc();
+      final expired = now.subtract(const Duration(days: 1));
+      final early = now.add(const Duration(days: 2));
+      final late = now.add(const Duration(days: 5));
+      await repository.adjustStock(product.id, -product.stock, 'Reset fixture');
+      await repository.adjustStock(
+        product.id,
+        2,
+        'Later batch',
+        expiresAt: late,
+      );
+      await repository.adjustStock(
+        product.id,
+        2,
+        'Expired batch',
+        expiresAt: expired,
+      );
+      await repository.adjustStock(
+        product.id,
+        1,
+        'Earlier batch',
+        expiresAt: early,
+      );
+      expect((await productById(product.id)).stock, 3);
+
+      await repository.signInDemo();
+      await expectLater(
+        repository.inventoryMovements(product.id),
+        throwsA(isA<BakeryException>()),
+      );
+      final order = await repository.placeOrder(
+        pickup(product, '41000000-0000-0000-0000-000000000007', quantity: 2),
+      );
+      expect((await productById(product.id)).stock, 1);
+
+      await repository.signInDemo(admin: true);
+      Future<List<InventoryMovement>> movements(String kind) async {
+        final history = await repository.inventoryMovements(product.id);
+        return history
+            .where((entry) => entry.orderId == order.id && entry.kind == kind)
+            .toList();
+      }
+
+      final sale = await movements('sale');
+      expect(
+        sale.map((entry) => (entry.delta, entry.expiresAt)),
+        unorderedEquals([(-1, early), (-1, late)]),
+      );
+
+      await repository.updateOrder(order.id, OrderStatus.cancelled);
+      await repository.updateOrder(order.id, OrderStatus.cancelled);
+      final restored = await movements('restore');
+      expect(
+        restored.map((entry) => (entry.delta, entry.expiresAt)),
+        unorderedEquals([(1, early), (1, late)]),
+      );
+      expect((await productById(product.id)).stock, 3);
+    },
+  );
+
   test('simultaneous orders competing for stock cannot both succeed', () async {
     await repository.signInDemo(admin: true);
     final product = (await repository.products()).firstWhere((item) {
