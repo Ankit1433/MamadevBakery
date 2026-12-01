@@ -5,7 +5,7 @@ import 'package:smart_bakery/core/models.dart';
 import 'package:smart_bakery/core/routes.dart';
 import 'package:smart_bakery/features/customer/customer.dart';
 
-import 'support/demo_app.dart';
+import '../integration_test/support/demo_app.dart';
 
 void main() {
   testWidgets(

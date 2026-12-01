@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_bakery/core/models.dart';
 import 'package:smart_bakery/core/routes.dart';
 
-import 'support/demo_app.dart';
-import 'support/pickup_flow.dart';
+import '../integration_test/support/demo_app.dart';
+import '../integration_test/support/pickup_flow.dart';
 
 void main() {
   for (final size in [const Size(390, 844), const Size(1440, 1000)]) {
