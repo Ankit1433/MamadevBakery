@@ -28,6 +28,21 @@ void main() {
     });
   }
 
+  testWidgets('desktop navigation is exposed to assistive technology', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await mountDemoApp(tester, size: const Size(1440, 1000));
+
+      expect(find.bySemanticsLabel('Cart'), findsOneWidget);
+      await goTo(tester, BakeryRoutes.categories);
+      expect(find.bySemanticsLabel('Cart'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets('mobile checkout places and tracks a pickup order', (tester) {
     return exercisePickupFlow(tester, size: const Size(390, 844));
   });
