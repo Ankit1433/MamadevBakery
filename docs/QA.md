@@ -16,12 +16,12 @@ The Flutter tests cover paise amounts, status rules, demo sign-in and role check
 Use a matching version of Chrome and ChromeDriver. In one terminal run `chromedriver --port=4444`. In a second terminal run the demo order through the web app.
 
 ```sh
-flutter drive -d chrome --headless \
+flutter drive -d web-server --headless --no-web-resources-cdn \
   --driver=integration_test/driver.dart \
   --target=integration_test/storefront_flow_test.dart
 ```
 
-The browser test signs in, finds a product, adds it to the cart, confirms a pickup order, and checks the receipt and tracking screen.
+Pass `--chrome-binary=/path/to/chrome` when ChromeDriver needs an explicit browser path. The browser test signs in, finds a product, adds it to the cart, confirms a pickup order, and checks the receipt and tracking screen.
 
 ## PostgreSQL regression
 
