@@ -117,7 +117,12 @@ class _Header extends StatelessWidget {
             child: wide
                 ? Row(
                     children: [
-                      const SizedBox(width: 178, child: _Brand()),
+                      SizedBox(
+                        width: MediaQuery.sizeOf(context).width >= 1000
+                            ? 246
+                            : 210,
+                        child: const _Brand(),
+                      ),
                       const SizedBox(width: 17),
                       SizedBox(
                         height: 35,
