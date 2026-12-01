@@ -9,7 +9,7 @@ flutter build web --no-web-resources-cdn
 scripts/qa/web-budget.sh
 ```
 
-The Flutter tests cover paise amounts, status rules, demo sign-in and role checks, persistent inventory and order records, expiry-aware inventory movements, retry handling, concurrent checkout, catalogue search at 390 px and 1440 px, and an end-to-end mobile pickup order. The web size check enforces a 1 MiB gzip limit on the Dart bundle, a 300 KiB limit per bakery image, and a 1.5 MiB limit for bakery photography. Browser transfer depends on the renderer and fonts as well as the app bundle.
+The Flutter tests cover paise amounts, status rules, demo sign-in and role checks, persistent inventory and order records, expiry-aware inventory movements, retry handling, concurrent checkout, catalogue search at 390 px and 1440 px, an end-to-end mobile pickup order, and staff fulfillment and cash collection. The web size check enforces a 1 MiB gzip limit on the Dart bundle, a 300 KiB limit per bakery image, and a 1.5 MiB limit for bakery photography. Browser transfer depends on the renderer and fonts as well as the app bundle.
 
 ## Browser integration
 

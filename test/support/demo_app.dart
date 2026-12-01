@@ -15,8 +15,10 @@ Future<DemoBakeryRepository> mountDemoApp(
   bool customer = false,
 }) async {
   if (size != null) {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
   }
   final previous = SharedPreferencesAsyncPlatform.instance;
   SharedPreferencesAsyncPlatform.instance =
@@ -38,6 +40,12 @@ Future<DemoBakeryRepository> mountDemoApp(
   );
   await tester.pumpAndSettle();
   expect(tester.takeException(), isNull);
+  if (size != null) {
+    expect(
+      MediaQuery.sizeOf(tester.element(find.byType(Scaffold).first)),
+      size,
+    );
+  }
   return repository;
 }
 
