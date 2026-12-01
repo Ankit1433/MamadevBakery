@@ -35,9 +35,13 @@ class HomeScreen extends ConsumerWidget {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(width: 5),
-                  const Text(
-                    bakeryLocation,
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  const Flexible(
+                    child: Text(
+                      bakeryLocation,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                   const SizedBox(width: 3),
                   const Icon(Icons.expand_more, size: 17),
