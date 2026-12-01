@@ -56,20 +56,38 @@ class SupabaseBakeryRepository implements BakeryRepository {
   );
 
   @override
-  Future<void> signIn(String email, String password) async {
-    await _client.auth.signInWithPassword(
+  Future<void> signIn(String email, String password) => _authenticate(
+    () => _client.auth.signInWithPassword(
       email: email.trim(),
       password: password,
-    );
-  }
+    ),
+  );
 
   @override
-  Future<void> signUp(String email, String password, String name) async {
-    await _client.auth.signUp(
-      email: email.trim(),
-      password: password,
-      data: {'name': name.trim()},
-    );
+  Future<void> signUp(String email, String password, String name) =>
+      _authenticate(
+        () => _client.auth.signUp(
+          email: email.trim(),
+          password: password,
+          data: {'name': name.trim()},
+        ),
+      );
+
+  Future<void> _authenticate(Future<AuthResponse> Function() action) async {
+    try {
+      await action();
+    } on AuthException catch (error) {
+      final message = switch (error.code) {
+        'invalid_credentials' => 'Check your email and password and try again.',
+        'email_not_confirmed' => 'Confirm your email, then sign in.',
+        'weak_password' => 'Choose a stronger password.',
+        'email_address_invalid' => 'Enter a valid email address.',
+        'over_email_send_rate_limit' || 'over_request_rate_limit' =>
+          'Too many attempts. Wait a few minutes and try again.',
+        _ => 'We could not sign you in. Check your details and try again.',
+      };
+      throw BakeryException(message);
+    }
   }
 
   @override
