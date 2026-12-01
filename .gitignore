@@ -1,0 +1,13 @@
+.dart_tool/
+.flutter-plugins-dependencies
+.packages
+build/
+coverage/
+.idea/
+*.iml
+.env
+.env.*
+!.env.example
+supabase/.temp/
+android/local.properties
+.DS_Store
