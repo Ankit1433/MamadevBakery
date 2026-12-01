@@ -22,7 +22,7 @@ The customer and admin screens use `BakeryRepository` through Riverpod. GoRouter
 
 The Web release built with Flutter 3.41.6 and local renderer resources. Headless Chromium completed search, cart, cash pickup and order tracking. The release page loaded at 390 px and 1440 px with local fonts and no external requests. The web budget passed with a 934,890-byte gzip Dart bundle and 584,662 bytes of bakery images.
 
-The local Supabase adapter passed a live GoTrue, PostgREST and Storage smoke test. It exercised sign-in, staff roles, address upserts, delivery pricing, cash checkout, order progression, stock restoration and image upload and retrieval.
+The local Supabase adapter passed a live GoTrue, PostgREST, Realtime and Storage smoke test. It exercised sign-in, staff roles, address upserts, delivery pricing, cash checkout, an order change received over Realtime, stock restoration and image upload and retrieval.
 
 This Cloud environment denied access to the Flutter Android Maven artifacts. The Android build remains unverified. The iOS build requires macOS and Xcode.
 
