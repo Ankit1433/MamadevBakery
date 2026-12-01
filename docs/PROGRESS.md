@@ -18,7 +18,7 @@ The customer and admin screens use `BakeryRepository` through Riverpod. GoRouter
 - A customer can browse the sample catalogue, sign in, place a cash pickup or local delivery order, and see it in order tracking.
 - Staff can edit catalogue metadata and delivery zones, adjust stock by batch, inspect stock movement history, process orders and record cash collection.
 - Counter billing creates a paid receipt and uses the same inventory as customer checkout. Sales views report revenue and estimated gross profit separately.
-- Confirmed by Flutter analysis and 15 unit and widget tests. An additional mobile widget smoke confirmed address creation and delivery checkout. PostgreSQL 17 regression checks applied all five migrations and the seed, then verified authorization, server-calculated pricing, order retries, cancellation, stock history, captured payment idempotency and an actual competing pickup/counter transaction.
+- Confirmed by Flutter analysis and 16 unit and widget tests, including address creation and delivery checkout. PostgreSQL 17 regression checks applied all five migrations and the seed, then verified authorization, server-calculated pricing, order retries, cancellation, stock history, captured payment idempotency and an actual competing pickup/counter transaction.
 
 ## Phase 2 and Phase 3
 

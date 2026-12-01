@@ -29,7 +29,10 @@ class SupabaseBakeryRepository implements BakeryRepository {
   BakeryUser _basicUser(User auth) => BakeryUser(
     auth.id,
     auth.email ?? '',
-    name: auth.userMetadata?['name'] as String? ?? '',
+    name: switch (auth.userMetadata?['name']) {
+      final String name => name,
+      _ => '',
+    },
   );
 
   Future<BakeryUser?> _session(User? auth) async {
