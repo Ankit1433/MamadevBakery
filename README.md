@@ -4,7 +4,7 @@ Smart Bakery is a Flutter storefront and staff console for a family bakery at Ud
 
 ## Run the local demo
 
-Install stable Flutter and Chrome, then use the repository root.
+Install stable Flutter 3.41.6 or later and Chrome, then use the repository root.
 
 ```sh
 flutter doctor
