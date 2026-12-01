@@ -22,18 +22,15 @@ class _Dashboard extends ConsumerWidget {
           copy: copy,
           builder: (orders) {
             final today = _storeDay(current);
-            final todayOrders =
-                orders
-                    .where((order) => _storeDay(order.createdAt) == today)
-                    .toList();
-            final sales =
-                orders
-                    .where(
-                      (order) =>
-                          _isSale(order) &&
-                          _storeDay(_completedAt(order)) == today,
-                    )
-                    .toList();
+            final todayOrders = orders
+                .where((order) => _storeDay(order.createdAt) == today)
+                .toList();
+            final sales = orders
+                .where(
+                  (order) =>
+                      _isSale(order) && _storeDay(_completedAt(order)) == today,
+                )
+                .toList();
             final summary = _SalesTotals(sales);
             final latest =
                 orders
@@ -214,21 +211,19 @@ class _TwoPanels extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder:
-        (context, constraints) =>
-            constraints.maxWidth >= 690
-                ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: leftWeight, child: left),
-                    const SizedBox(width: 16),
-                    Expanded(flex: rightWeight, child: right),
-                  ],
-                )
-                : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [left, const SizedBox(height: 16), right],
-                ),
+    builder: (context, constraints) => constraints.maxWidth >= 690
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: leftWeight, child: left),
+              const SizedBox(width: 16),
+              Expanded(flex: rightWeight, child: right),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [left, const SizedBox(height: 16), right],
+          ),
   );
 }
 
@@ -266,16 +261,9 @@ class _WeeklyChart extends StatelessWidget {
       final day = _storeDay(_completedAt(order));
       final sales = week[day];
       if (sales == null) continue;
-      week[day] =
-          order.fulfillment == Fulfillment.counter
-              ? (
-                online: sales.online,
-                counter: sales.counter + order.quote.total,
-              )
-              : (
-                online: sales.online + order.quote.total,
-                counter: sales.counter,
-              );
+      week[day] = order.fulfillment == Fulfillment.counter
+          ? (online: sales.online, counter: sales.counter + order.quote.total)
+          : (online: sales.online + order.quote.total, counter: sales.counter);
     }
     final chartMaximum = week.values.fold(
       0,
@@ -289,10 +277,9 @@ class _WeeklyChart extends StatelessWidget {
       0,
       (total, value) => total + value.counter,
     );
-    final days =
-        copy.gujarati
-            ? const ['સોમ', 'મંગળ', 'બુધ', 'ગુરુ', 'શુક્ર', 'શનિ', 'રવિ']
-            : const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final days = copy.gujarati
+        ? const ['સોમ', 'મંગળ', 'બુધ', 'ગુરુ', 'શુક્ર', 'શનિ', 'રવિ']
+        : const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return _Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,9 +388,8 @@ class _BestSellers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final products =
-        _ProductSales.from(sales).toList()
-          ..sort((left, right) => right.quantity.compareTo(left.quantity));
+    final products = _ProductSales.from(sales).toList()
+      ..sort((left, right) => right.quantity.compareTo(left.quantity));
     return _Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -443,9 +429,8 @@ class _StockAlerts extends ConsumerWidget {
     copy: copy,
     builder: (products) {
       final active = products.where((product) => product.active);
-      final low =
-          active.where((p) => p.stock <= p.lowStock).toList()
-            ..sort((a, b) => a.stock.compareTo(b.stock));
+      final low = active.where((p) => p.stock <= p.lowStock).toList()
+        ..sort((a, b) => a.stock.compareTo(b.stock));
       final expiry =
           active
               .where(

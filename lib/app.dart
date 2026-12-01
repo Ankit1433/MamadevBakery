@@ -47,15 +47,13 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
           ),
           GoRoute(
             path: '/product/:id',
-            builder:
-                (context, state) =>
-                    ProductScreen(id: state.pathParameters['id']!),
+            builder: (context, state) =>
+                ProductScreen(id: state.pathParameters['id']!),
           ),
           GoRoute(
             path: '/orders/:id',
-            builder:
-                (context, state) =>
-                    OrderScreen(id: state.pathParameters['id']!),
+            builder: (context, state) =>
+                OrderScreen(id: state.pathParameters['id']!),
           ),
         ],
       ),
@@ -64,25 +62,24 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
         builder: (context, state) => const AdminScreen(),
       ),
     ],
-    errorBuilder:
-        (context, state) => Scaffold(
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'This page is unavailable',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => context.go(BakeryRoutes.home),
-                  child: const Text('Back to the bakery'),
-                ),
-              ],
+    errorBuilder: (context, state) => Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'This page is unavailable',
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
-          ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => context.go(BakeryRoutes.home),
+              child: const Text('Back to the bakery'),
+            ),
+          ],
         ),
+      ),
+    ),
   );
 
   @override

@@ -67,35 +67,33 @@ class HomeScreen extends ConsumerWidget {
         categories.when(
           data: (items) => _CategoryTiles(categories: items),
           loading: CustomerLoading.new,
-          error:
-              (error, _) => CustomerError(
-                error,
-                retry: () => ref.invalidate(categoriesProvider),
-              ),
+          error: (error, _) => CustomerError(
+            error,
+            retry: () => ref.invalidate(categoriesProvider),
+          ),
         ),
         const SizedBox(height: 30),
         products.when(
           data: (items) {
-            final featured =
-                items.where((product) => product.featured).take(4).toList();
-            final offers =
-                items
-                    .where(
-                      (product) =>
-                          product.stock > 0 && product.mrp > product.price,
-                    )
-                    .toList();
+            final featured = items
+                .where((product) => product.featured)
+                .take(4)
+                .toList();
+            final offers = items
+                .where(
+                  (product) => product.stock > 0 && product.mrp > product.price,
+                )
+                .toList();
             final purchasedIds = {
               for (final order in previousOrders)
                 if (order.status != OrderStatus.cancelled &&
                     order.status != OrderStatus.refunded)
                   for (final line in order.lines) line.productId,
             };
-            final purchased =
-                items
-                    .where((product) => purchasedIds.contains(product.id))
-                    .take(4)
-                    .toList();
+            final purchased = items
+                .where((product) => purchasedIds.contains(product.id))
+                .take(4)
+                .toList();
             final categoryList = categories.valueOrNull ?? [];
             final combos = _themedProducts(items, categoryList, [
               'combo',
@@ -114,14 +112,13 @@ class HomeScreen extends ConsumerWidget {
               ...combos.map((product) => product.id),
               ...birthday.map((product) => product.id),
             };
-            final recommended =
-                items
-                    .where(
-                      (product) =>
-                          product.stock > 0 && !displayed.contains(product.id),
-                    )
-                    .take(4)
-                    .toList();
+            final recommended = items
+                .where(
+                  (product) =>
+                      product.stock > 0 && !displayed.contains(product.id),
+                )
+                .take(4)
+                .toList();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -146,8 +143,9 @@ class HomeScreen extends ConsumerWidget {
                   )
                 else
                   ProductGrid(
-                    products:
-                        featured.isEmpty ? items.take(4).toList() : featured,
+                    products: featured.isEmpty
+                        ? items.take(4).toList()
+                        : featured,
                   ),
                 for (final selection in [
                   ('Today’s offers', offers.take(4).toList()),
@@ -164,11 +162,10 @@ class HomeScreen extends ConsumerWidget {
             );
           },
           loading: CustomerLoading.new,
-          error:
-              (error, _) => CustomerError(
-                error,
-                retry: () => ref.invalidate(productsProvider),
-              ),
+          error: (error, _) => CustomerError(
+            error,
+            retry: () => ref.invalidate(productsProvider),
+          ),
         ),
         const SizedBox(height: 30),
         Divider(color: borderColor(context)),
@@ -189,14 +186,13 @@ class HomeScreen extends ConsumerWidget {
     List<Category> categories,
     List<String> terms,
   ) {
-    final categoryIds =
-        categories
-            .where((category) {
-              final name = category.name.toLowerCase();
-              return terms.any(name.contains);
-            })
-            .map((category) => category.id)
-            .toSet();
+    final categoryIds = categories
+        .where((category) {
+          final name = category.name.toLowerCase();
+          return terms.any(name.contains);
+        })
+        .map((category) => category.id)
+        .toSet();
     return products
         .where((product) => categoryIds.contains(product.categoryId))
         .take(4)
@@ -278,30 +274,26 @@ class _HeroBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(horizontal ? 25 : 18),
           child: ColoredBox(
             color: const Color(0xFFF5DCC7),
-            child:
-                horizontal
-                    ? Stack(
-                      children: [
-                        Positioned.fill(
-                          left: constraints.maxWidth * 0.47,
-                          child: image,
-                        ),
-                        SizedBox(
-                          width: constraints.maxWidth * 0.47,
-                          child: copy,
-                        ),
-                      ],
-                    )
-                    : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AspectRatio(
-                          aspectRatio: constraints.maxWidth > 420 ? 2.9 : 2.1,
-                          child: image,
-                        ),
-                        copy,
-                      ],
-                    ),
+            child: horizontal
+                ? Stack(
+                    children: [
+                      Positioned.fill(
+                        left: constraints.maxWidth * 0.47,
+                        child: image,
+                      ),
+                      SizedBox(width: constraints.maxWidth * 0.47, child: copy),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: constraints.maxWidth > 420 ? 2.9 : 2.1,
+                        child: image,
+                      ),
+                      copy,
+                    ],
+                  ),
           ),
         );
       },
@@ -414,10 +406,8 @@ class _CategoryTiles extends StatelessWidget {
                 SizedBox(
                   width: width,
                   child: InkWell(
-                    onTap:
-                        () => context.go(
-                          catalogueLocation(category: category.id),
-                        ),
+                    onTap: () =>
+                        context.go(catalogueLocation(category: category.id)),
                     borderRadius: BorderRadius.circular(15),
                     child: Column(
                       children: [
@@ -485,18 +475,16 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
   Widget build(BuildContext context) {
     final categories = ref.watch(categoriesProvider);
     final products = ref.watch(productsProvider);
-    final categoryName =
-        (categories.valueOrNull ?? [])
-            .where((category) => category.id == widget.categoryId)
-            .firstOrNull
-            ?.name;
-    final terms =
-        _query
-            .trim()
-            .toLowerCase()
-            .split(RegExp(r'\s+'))
-            .where((term) => term.isNotEmpty)
-            .toList();
+    final categoryName = (categories.valueOrNull ?? [])
+        .where((category) => category.id == widget.categoryId)
+        .firstOrNull
+        ?.name;
+    final terms = _query
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((term) => term.isNotEmpty)
+        .toList();
     return CustomerPage(
       children: [
         const PageHeading(
@@ -507,45 +495,37 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
           key: const ValueKey('catalogue-search'),
           initialQuery: widget.initialQuery,
           category: widget.categoryId,
-          onChanged:
-              (value) => setState(() {
-                _query = value;
-                _visibleProducts = _pageSize;
-              }),
+          onChanged: (value) => setState(() {
+            _query = value;
+            _visibleProducts = _pageSize;
+          }),
         ),
         const SizedBox(height: 15),
         categories.when(
-          data:
-              (items) => Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  ChoiceChip(
-                    label: const Text('All products'),
-                    selected: widget.categoryId.isEmpty,
-                    onSelected:
-                        (_) => context.go(catalogueLocation(query: _query)),
+          data: (items) => Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                label: const Text('All products'),
+                selected: widget.categoryId.isEmpty,
+                onSelected: (_) => context.go(catalogueLocation(query: _query)),
+              ),
+              for (final category in items)
+                ChoiceChip(
+                  label: Text(category.name),
+                  selected: widget.categoryId == category.id,
+                  onSelected: (_) => context.go(
+                    catalogueLocation(query: _query, category: category.id),
                   ),
-                  for (final category in items)
-                    ChoiceChip(
-                      label: Text(category.name),
-                      selected: widget.categoryId == category.id,
-                      onSelected:
-                          (_) => context.go(
-                            catalogueLocation(
-                              query: _query,
-                              category: category.id,
-                            ),
-                          ),
-                    ),
-                ],
-              ),
+                ),
+            ],
+          ),
           loading: () => const LinearProgressIndicator(),
-          error:
-              (error, _) => CustomerError(
-                error,
-                retry: () => ref.invalidate(categoriesProvider),
-              ),
+          error: (error, _) => CustomerError(
+            error,
+            retry: () => ref.invalidate(categoriesProvider),
+          ),
         ),
         const SizedBox(height: 22),
         products.when(
@@ -554,23 +534,21 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
               for (final category in categories.valueOrNull ?? <Category>[])
                 category.id: category.name,
             };
-            final matches =
-                items.where((product) {
-                  final content =
-                      '${product.name} ${product.brand} ${product.description} ${categoryNames[product.categoryId] ?? ''}'
-                          .toLowerCase();
-                  return (widget.categoryId.isEmpty ||
-                          product.categoryId == widget.categoryId) &&
-                      terms.every(content.contains);
-                }).toList();
+            final matches = items.where((product) {
+              final content =
+                  '${product.name} ${product.brand} ${product.description} ${categoryNames[product.categoryId] ?? ''}'
+                      .toLowerCase();
+              return (widget.categoryId.isEmpty ||
+                      product.categoryId == widget.categoryId) &&
+                  terms.every(content.contains);
+            }).toList();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _SectionHeader(
-                  title:
-                      terms.isNotEmpty
-                          ? 'Search results'
-                          : (categoryName ?? 'All products'),
+                  title: terms.isNotEmpty
+                      ? 'Search results'
+                      : (categoryName ?? 'All products'),
                 ),
                 if (matches.isEmpty)
                   const CustomerNotice(
@@ -586,8 +564,8 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
                   const SizedBox(height: 16),
                   Center(
                     child: OutlinedButton(
-                      onPressed:
-                          () => setState(() => _visibleProducts += _pageSize),
+                      onPressed: () =>
+                          setState(() => _visibleProducts += _pageSize),
                       child: const Text('Show more products'),
                     ),
                   ),
@@ -596,11 +574,10 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
             );
           },
           loading: CustomerLoading.new,
-          error:
-              (error, _) => CustomerError(
-                error,
-                retry: () => ref.invalidate(productsProvider),
-              ),
+          error: (error, _) => CustomerError(
+            error,
+            retry: () => ref.invalidate(productsProvider),
+          ),
         ),
       ],
     );
@@ -629,7 +606,10 @@ class ProductGrid extends StatelessWidget {
           runSpacing: gap,
           children: [
             for (final product in products)
-              SizedBox(width: width, child: ProductCard(product: product)),
+              SizedBox(
+                width: width,
+                child: ProductCard(product: product),
+              ),
           ],
         );
       },
@@ -648,10 +628,9 @@ class ProductCard extends ConsumerWidget {
     );
     final controller = ref.read(cartProvider.notifier);
     final primary = Theme.of(context).colorScheme.primary;
-    final discount =
-        product.mrp > product.price
-            ? ((product.mrp - product.price) * 100 ~/ product.mrp)
-            : 0;
+    final discount = product.mrp > product.price
+        ? ((product.mrp - product.price) * 100 ~/ product.mrp)
+        : 0;
     void open() => context.push(BakeryRoutes.product(product.id));
     return Material(
       color: panelColor(context),
@@ -760,44 +739,40 @@ class ProductCard extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child:
-                quantity > 0
-                    ? Align(
-                      alignment: Alignment.centerLeft,
-                      child: QuantityControl(
-                        compact: true,
-                        quantity: quantity,
-                        onRemove:
-                            () => controller.setQuantity(product, quantity - 1),
-                        onAdd:
-                            quantity >= orderableQuantity(product)
-                                ? null
-                                : () => controller.add(product),
+            child: quantity > 0
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: QuantityControl(
+                      compact: true,
+                      quantity: quantity,
+                      onRemove: () =>
+                          controller.setQuantity(product, quantity - 1),
+                      onAdd: quantity >= orderableQuantity(product)
+                          ? null
+                          : () => controller.add(product),
+                    ),
+                  )
+                : OutlinedButton(
+                    key: ValueKey('add-product-${product.id}'),
+                    onPressed: product.stock < 1
+                        ? null
+                        : () => controller.add(product),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 40),
+                      side: BorderSide(
+                        color: product.stock < 1
+                            ? borderColor(context)
+                            : primary.withValues(alpha: 0.45),
                       ),
-                    )
-                    : OutlinedButton(
-                      key: ValueKey('add-product-${product.id}'),
-                      onPressed:
-                          product.stock < 1
-                              ? null
-                              : () => controller.add(product),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 40),
-                        side: BorderSide(
-                          color:
-                              product.stock < 1
-                                  ? borderColor(context)
-                                  : primary.withValues(alpha: 0.45),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(
-                        product.stock < 1 ? 'Sold out' : 'Add',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
+                    child: Text(
+                      product.stock < 1 ? 'Sold out' : 'Add',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -816,11 +791,9 @@ class ProductScreen extends ConsumerWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed:
-                () =>
-                    context.canPop()
-                        ? context.pop()
-                        : context.go(BakeryRoutes.categories),
+            onPressed: () => context.canPop()
+                ? context.pop()
+                : context.go(BakeryRoutes.categories),
             icon: const Icon(Icons.arrow_back, size: 18),
             label: const Text('Back to shopping'),
           ),
@@ -830,23 +803,23 @@ class ProductScreen extends ConsumerWidget {
             .watch(productsProvider)
             .when(
               data: (items) {
-                final product =
-                    items.where((product) => product.id == id).firstOrNull;
+                final product = items
+                    .where((product) => product.id == id)
+                    .firstOrNull;
                 if (product == null) {
                   return const CustomerNotice(
                     icon: Icons.inventory_2_outlined,
                     message: 'This product is unavailable',
                   );
                 }
-                final related =
-                    items
-                        .where(
-                          (item) =>
-                              item.id != id &&
-                              item.categoryId == product.categoryId,
-                        )
-                        .take(4)
-                        .toList();
+                final related = items
+                    .where(
+                      (item) =>
+                          item.id != id &&
+                          item.categoryId == product.categoryId,
+                    )
+                    .take(4)
+                    .toList();
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -860,11 +833,10 @@ class ProductScreen extends ConsumerWidget {
                 );
               },
               loading: CustomerLoading.new,
-              error:
-                  (error, _) => CustomerError(
-                    error,
-                    retry: () => ref.invalidate(productsProvider),
-                  ),
+              error: (error, _) => CustomerError(
+                error,
+                retry: () => ref.invalidate(productsProvider),
+              ),
             ),
       ],
     );
@@ -970,37 +942,34 @@ class _ProductOverviewState extends ConsumerState<_ProductOverview> {
               if (available > 0)
                 QuantityControl(
                   quantity: quantity,
-                  onRemove:
-                      quantity <= 1
-                          ? null
-                          : () => setState(() => _requested = quantity - 1),
-                  onAdd:
-                      quantity >= available
-                          ? null
-                          : () => setState(() => _requested = quantity + 1),
+                  onRemove: quantity <= 1
+                      ? null
+                      : () => setState(() => _requested = quantity - 1),
+                  onAdd: quantity >= available
+                      ? null
+                      : () => setState(() => _requested = quantity + 1),
                 ),
               FilledButton.icon(
                 key: const ValueKey('product-detail-add'),
                 icon: const Icon(Icons.shopping_bag_outlined),
-                onPressed:
-                    available <= 0
-                        ? null
-                        : () {
-                          ref
-                              .read(cartProvider.notifier)
-                              .add(product, quantity: quantity);
-                          setState(() => _requested = 1);
-                          notifyCustomer(
-                            context,
-                            '${product.name} added to cart',
-                          );
-                        },
+                onPressed: available <= 0
+                    ? null
+                    : () {
+                        ref
+                            .read(cartProvider.notifier)
+                            .add(product, quantity: quantity);
+                        setState(() => _requested = 1);
+                        notifyCustomer(
+                          context,
+                          '${product.name} added to cart',
+                        );
+                      },
                 label: Text(
                   product.stock == 0
                       ? 'Sold out'
                       : (available <= 0
-                          ? 'All available stock in cart'
-                          : 'Add to cart'),
+                            ? 'All available stock in cart'
+                            : 'Add to cart'),
                 ),
               ),
               if (current > 0)
@@ -1014,21 +983,19 @@ class _ProductOverviewState extends ConsumerState<_ProductOverview> {
       ),
     );
     return LayoutBuilder(
-      builder:
-          (context, constraints) =>
-              constraints.maxWidth >= 700
-                  ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: photo),
-                      const SizedBox(width: 24),
-                      Expanded(child: information),
-                    ],
-                  )
-                  : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [photo, const SizedBox(height: 14), information],
-                  ),
+      builder: (context, constraints) => constraints.maxWidth >= 700
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: photo),
+                const SizedBox(width: 24),
+                Expanded(child: information),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [photo, const SizedBox(height: 14), information],
+            ),
     );
   }
 }
@@ -1039,8 +1006,9 @@ class _DietLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        vegetarian ? const Color(0xFF438047) : const Color(0xFFAA503F);
+    final color = vegetarian
+        ? const Color(0xFF438047)
+        : const Color(0xFFAA503F);
     return Chip(
       visualDensity: VisualDensity.compact,
       avatar: Icon(Icons.circle, size: 11, color: color),

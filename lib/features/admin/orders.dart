@@ -43,8 +43,8 @@ class _OrdersState extends ConsumerState<_Orders> {
           subtitle: copy('Review and fulfill customer orders.'),
         ),
         TextField(
-          onChanged:
-              (value) => setState(() => _query = value.trim().toLowerCase()),
+          onChanged: (value) =>
+              setState(() => _query = value.trim().toLowerCase()),
           decoration: InputDecoration(
             hintText: copy('Search orders'),
             prefixIcon: const Icon(Icons.search),
@@ -199,21 +199,20 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
     if (confirmation != null) {
       final confirmed = await _showAdminDialog<bool>(
         context: context,
-        builder:
-            (context) => AlertDialog(
-              title: Text(title!),
-              content: Text(confirmation),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: Text(widget.copy('Cancel')),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(title),
-                ),
-              ],
+        builder: (context) => AlertDialog(
+          title: Text(title!),
+          content: Text(confirmation),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(widget.copy('Cancel')),
             ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(title),
+            ),
+          ],
+        ),
       );
       if (confirmed != true || !mounted || _busy) return;
     }
@@ -304,67 +303,62 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
                     for (final status in statusActions)
                       OutlinedButton(
                         key: ValueKey('admin-status-${status.name}'),
-                        onPressed:
-                            _busy
-                                ? null
-                                : () => _action(
-                                  () async {
-                                    await repository.updateOrder(
-                                      order.id,
-                                      status,
-                                    );
-                                    if (mounted &&
-                                        status == OrderStatus.cancelled) {
-                                      _refreshProducts(ref);
-                                    }
-                                  },
-                                  title: _actionLabel(status),
-                                  confirmation: switch (status) {
-                                    OrderStatus.cancelled => copy(
-                                      'Cancel this order and restore the stock.',
-                                    ),
-                                    OrderStatus.refunded => copy(
-                                      'Record a refund after returning the money to the customer.',
-                                    ),
-                                    _ => null,
-                                  },
-                                ),
+                        onPressed: _busy
+                            ? null
+                            : () => _action(
+                                () async {
+                                  await repository.updateOrder(
+                                    order.id,
+                                    status,
+                                  );
+                                  if (mounted &&
+                                      status == OrderStatus.cancelled) {
+                                    _refreshProducts(ref);
+                                  }
+                                },
+                                title: _actionLabel(status),
+                                confirmation: switch (status) {
+                                  OrderStatus.cancelled => copy(
+                                    'Cancel this order and restore the stock.',
+                                  ),
+                                  OrderStatus.refunded => copy(
+                                    'Record a refund after returning the money to the customer.',
+                                  ),
+                                  _ => null,
+                                },
+                              ),
                         child: Text(_actionLabel(status)),
                       ),
                     if (allowPayment)
                       OutlinedButton(
-                        onPressed:
-                            _busy
-                                ? null
-                                : () => _action(
-                                  () => repository.markPaid(order.id),
-                                  title: copy('Confirm payment'),
-                                  confirmation: copy(
-                                    'Confirm that the payment was received.',
-                                  ),
+                        onPressed: _busy
+                            ? null
+                            : () => _action(
+                                () => repository.markPaid(order.id),
+                                title: copy('Confirm payment'),
+                                confirmation: copy(
+                                  'Confirm that the payment was received.',
                                 ),
+                              ),
                         child: Text(copy('Mark as paid')),
                       ),
                     if (allowDelivery)
                       OutlinedButton(
-                        onPressed:
-                            _busy
-                                ? null
-                                : () => _showAdminDialog<bool>(
-                                  context: context,
-                                  builder:
-                                      (_) => _DispatchEditor(
-                                        order: order,
-                                        copy: copy,
-                                        onSave:
-                                            (rider, reference) =>
-                                                repository.assignDelivery(
-                                                  order.id,
-                                                  rider,
-                                                  reference,
-                                                ),
+                        onPressed: _busy
+                            ? null
+                            : () => _showAdminDialog<bool>(
+                                context: context,
+                                builder: (_) => _DispatchEditor(
+                                  order: order,
+                                  copy: copy,
+                                  onSave: (rider, reference) =>
+                                      repository.assignDelivery(
+                                        order.id,
+                                        rider,
+                                        reference,
                                       ),
                                 ),
+                              ),
                         child: Text(
                           copy(
                             order.rider.isEmpty
@@ -392,16 +386,15 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
         ),
         actions: [
           TextButton(
-            onPressed:
-                _busy
-                    ? null
-                    : () => _perform(
-                      context,
-                      () => Clipboard.setData(
-                        ClipboardData(text: _orderSummary(order, copy)),
-                      ),
-                      success: copy('Order summary copied.'),
+            onPressed: _busy
+                ? null
+                : () => _perform(
+                    context,
+                    () => Clipboard.setData(
+                      ClipboardData(text: _orderSummary(order, copy)),
                     ),
+                    success: copy('Order summary copied.'),
+                  ),
             child: Text(copy('Copy order summary')),
           ),
           FilledButton(
@@ -468,12 +461,11 @@ class _AmountRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style =
-        strong
-            ? Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)
-            : Theme.of(context).textTheme.bodyMedium;
+    final style = strong
+        ? Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)
+        : Theme.of(context).textTheme.bodyMedium;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(

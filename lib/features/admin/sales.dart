@@ -51,28 +51,27 @@ class _CounterState extends ConsumerState<_Counter> {
         if (!mounted) return;
         final confirmed = await _showAdminDialog<bool>(
           context: context,
-          builder:
-              (context) => AlertDialog(
-                title: Text(copy('Complete sale')),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _AmountRow(copy('Total'), quote.total, strong: true),
-                    Text('${copy('Payment method')}  ${copy(_payment.label)}'),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: Text(copy('Cancel')),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: Text(copy('Record sale')),
-                  ),
-                ],
+          builder: (context) => AlertDialog(
+            title: Text(copy('Complete sale')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _AmountRow(copy('Total'), quote.total, strong: true),
+                Text('${copy('Payment method')}  ${copy(_payment.label)}'),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(copy('Cancel')),
               ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(copy('Record sale')),
+              ),
+            ],
+          ),
         );
         if (confirmed != true || !mounted) return;
         _confirmedRequest = request;
@@ -86,30 +85,28 @@ class _CounterState extends ConsumerState<_Counter> {
       _refreshProducts(ref);
       await _showAdminDialog<void>(
         context: context,
-        builder:
-            (context) => AlertDialog(
-              title: Text(copy('Sale completed')),
-              content: Text(
-                '${_orderNumber(order.id)} · ${money(order.quote.total)}',
+        builder: (context) => AlertDialog(
+          title: Text(copy('Sale completed')),
+          content: Text(
+            '${_orderNumber(order.id)} · ${money(order.quote.total)}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => _perform(
+                context,
+                () => Clipboard.setData(
+                  ClipboardData(text: _orderSummary(order, copy)),
+                ),
+                success: copy('Order summary copied.'),
               ),
-              actions: [
-                TextButton(
-                  onPressed:
-                      () => _perform(
-                        context,
-                        () => Clipboard.setData(
-                          ClipboardData(text: _orderSummary(order, copy)),
-                        ),
-                        success: copy('Order summary copied.'),
-                      ),
-                  child: Text(copy('Copy order summary')),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(copy('Close')),
-                ),
-              ],
+              child: Text(copy('Copy order summary')),
             ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(copy('Close')),
+            ),
+          ],
+        ),
       );
     } catch (error) {
       if (mounted) {
@@ -163,10 +160,8 @@ class _CounterState extends ConsumerState<_Counter> {
                     const SizedBox(height: 12),
                     TextField(
                       enabled: !_busy,
-                      onChanged:
-                          (value) => setState(
-                            () => _query = value.toLowerCase().trim(),
-                          ),
+                      onChanged: (value) =>
+                          setState(() => _query = value.toLowerCase().trim()),
                       decoration: InputDecoration(
                         hintText: copy('Search products'),
                         prefixIcon: const Icon(Icons.search),
@@ -187,12 +182,12 @@ class _CounterState extends ConsumerState<_Counter> {
                           tooltip: '${copy('Add to bill')} · ${product.name}',
                           onPressed:
                               _busy ||
-                                      (_items[product.id] ?? 0) >= product.stock
-                                  ? null
-                                  : () => _change(
-                                    product,
-                                    (_items[product.id] ?? 0) + 1,
-                                  ),
+                                  (_items[product.id] ?? 0) >= product.stock
+                              ? null
+                              : () => _change(
+                                  product,
+                                  (_items[product.id] ?? 0) + 1,
+                                ),
                         ),
                       ),
                   ],
@@ -211,20 +206,19 @@ class _CounterState extends ConsumerState<_Counter> {
                           product: byId[entry.key],
                           quantity: entry.value,
                           copy: copy,
-                          onChange:
-                              _busy
-                                  ? null
-                                  : (quantity) {
-                                    final product = byId[entry.key];
-                                    if (product != null) {
-                                      _change(product, quantity);
-                                    } else {
-                                      setState(() {
-                                        _items.remove(entry.key);
-                                        _resetRequest();
-                                      });
-                                    }
-                                  },
+                          onChange: _busy
+                              ? null
+                              : (quantity) {
+                                  final product = byId[entry.key];
+                                  if (product != null) {
+                                    _change(product, quantity);
+                                  } else {
+                                    setState(() {
+                                      _items.remove(entry.key);
+                                      _resetRequest();
+                                    });
+                                  }
+                                },
                         ),
                       const Divider(height: 20),
                       _AmountRow(
@@ -252,17 +246,16 @@ class _CounterState extends ConsumerState<_Counter> {
                             child: Text(copy(method.label)),
                           ),
                       ],
-                      onChanged:
-                          _busy
-                              ? null
-                              : (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    _payment = value;
-                                    _resetRequest();
-                                  });
-                                }
-                              },
+                      onChanged: _busy
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _payment = value;
+                                  _resetRequest();
+                                });
+                              }
+                            },
                     ),
                     const SizedBox(height: 12),
                     if (invalid)
@@ -278,19 +271,16 @@ class _CounterState extends ConsumerState<_Counter> {
                     FilledButton(
                       onPressed:
                           _busy ||
-                                  _items.isEmpty ||
-                                  (invalid && _confirmedRequest == null)
-                              ? null
-                              : _complete,
-                      child:
-                          _busy
-                              ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                              : Text(copy('Complete sale')),
+                              _items.isEmpty ||
+                              (invalid && _confirmedRequest == null)
+                          ? null
+                          : _complete,
+                      child: _busy
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(copy('Complete sale')),
                     ),
                   ],
                 ),
@@ -332,8 +322,9 @@ class _CounterLine extends StatelessWidget {
               tooltip: copy(
                 quantity == 1 || item == null ? 'Remove' : 'Decrease quantity',
               ),
-              onPressed:
-                  onChange == null ? null : () => onChange!(quantity - 1),
+              onPressed: onChange == null
+                  ? null
+                  : () => onChange!(quantity - 1),
               icon: Icon(
                 quantity == 1 || item == null
                     ? Icons.delete_outline
@@ -345,11 +336,11 @@ class _CounterLine extends StatelessWidget {
               tooltip: copy('Increase quantity'),
               onPressed:
                   onChange != null &&
-                          item != null &&
-                          item.active &&
-                          quantity < item.stock
-                      ? () => onChange!(quantity + 1)
-                      : null,
+                      item != null &&
+                      item.active &&
+                      quantity < item.stock
+                  ? () => onChange!(quantity + 1)
+                  : null,
               icon: const Icon(Icons.add),
             ),
           ],
@@ -506,18 +497,15 @@ class _ReportsState extends ConsumerState<_Reports> {
       retry: () => ref.invalidate(adminOrdersProvider),
       copy: copy,
       builder: (orders) {
-        final sales =
-            orders.where((order) {
-                final date = _storeDay(_completedAt(order));
-                return _isSale(order) &&
-                    !date.isBefore(start) &&
-                    !date.isAfter(today);
-              }).toList()
-              ..sort((a, b) => _completedAt(b).compareTo(_completedAt(a)));
+        final sales = orders.where((order) {
+          final date = _storeDay(_completedAt(order));
+          return _isSale(order) &&
+              !date.isBefore(start) &&
+              !date.isAfter(today);
+        }).toList()..sort((a, b) => _completedAt(b).compareTo(_completedAt(a)));
         final summary = _SalesTotals(sales);
-        final products =
-            _ProductSales.from(sales).toList()
-              ..sort((a, b) => b.revenue.compareTo(a.revenue));
+        final products = _ProductSales.from(sales).toList()
+          ..sort((a, b) => b.revenue.compareTo(a.revenue));
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -528,8 +516,9 @@ class _ReportsState extends ConsumerState<_Reports> {
               ),
               actions: [
                 OutlinedButton.icon(
-                  onPressed:
-                      _exporting || sales.isEmpty ? null : () => _export(sales),
+                  onPressed: _exporting || sales.isEmpty
+                      ? null
+                      : () => _export(sales),
                   icon: const Icon(Icons.download_outlined),
                   label: Text(copy('Export CSV')),
                 ),

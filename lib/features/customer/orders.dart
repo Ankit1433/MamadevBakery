@@ -56,19 +56,15 @@ class OrdersScreen extends ConsumerWidget {
                     );
                   },
                   loading: CustomerLoading.new,
-                  error:
-                      (error, _) => CustomerError(
-                        error,
-                        retry: () => ref.invalidate(ordersProvider),
-                      ),
+                  error: (error, _) => CustomerError(
+                    error,
+                    retry: () => ref.invalidate(ordersProvider),
+                  ),
                 );
           },
           loading: CustomerLoading.new,
-          error:
-              (error, _) => CustomerError(
-                error,
-                retry: () => ref.invalidate(userProvider),
-              ),
+          error: (error, _) =>
+              CustomerError(error, retry: () => ref.invalidate(userProvider)),
         ),
       ],
     );
@@ -159,8 +155,9 @@ class OrderScreen extends ConsumerWidget {
                 .watch(ordersProvider)
                 .when(
                   data: (orders) {
-                    final order =
-                        orders.where((order) => order.id == id).firstOrNull;
+                    final order = orders
+                        .where((order) => order.id == id)
+                        .firstOrNull;
                     if (order == null) {
                       return const CustomerNotice(
                         icon: Icons.receipt_long_outlined,
@@ -170,19 +167,15 @@ class OrderScreen extends ConsumerWidget {
                     return _OrderDetails(order: order);
                   },
                   loading: CustomerLoading.new,
-                  error:
-                      (error, _) => CustomerError(
-                        error,
-                        retry: () => ref.invalidate(ordersProvider),
-                      ),
+                  error: (error, _) => CustomerError(
+                    error,
+                    retry: () => ref.invalidate(ordersProvider),
+                  ),
                 );
           },
           loading: CustomerLoading.new,
-          error:
-              (error, _) => CustomerError(
-                error,
-                retry: () => ref.invalidate(userProvider),
-              ),
+          error: (error, _) =>
+              CustomerError(error, retry: () => ref.invalidate(userProvider)),
         ),
       ],
     );
@@ -226,10 +219,9 @@ class _OrderDetails extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final updates =
-        order.history.isEmpty
-            ? [StatusUpdate(order.status, order.createdAt)]
-            : ([...order.history]..sort((a, b) => b.at.compareTo(a.at)));
+    final updates = order.history.isEmpty
+        ? [StatusUpdate(order.status, order.createdAt)]
+        : ([...order.history]..sort((a, b) => b.at.compareTo(a.at)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -341,8 +333,8 @@ class _OrderDetails extends ConsumerWidget {
                     ),
                   if (hasWhatsAppSupport)
                     OutlinedButton.icon(
-                      onPressed:
-                          () => contactBakery(context, orderId: order.id),
+                      onPressed: () =>
+                          contactBakery(context, orderId: order.id),
                       icon: const Icon(Icons.chat_outlined),
                       label: const Text('WhatsApp support'),
                     ),

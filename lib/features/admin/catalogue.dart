@@ -19,14 +19,13 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     final repository = ref.read(repositoryProvider);
     final saved = await _showAdminDialog<bool>(
       context: context,
-      builder:
-          (_) => _ProductEditor(
-            copy: widget.copy,
-            categories: categories,
-            product: product,
-            onSave: repository.saveProduct,
-            onUpload: repository.uploadImage,
-          ),
+      builder: (_) => _ProductEditor(
+        copy: widget.copy,
+        categories: categories,
+        product: product,
+        onSave: repository.saveProduct,
+        onUpload: repository.uploadImage,
+      ),
     );
     if (saved == true && mounted) _refreshProducts(ref);
   }
@@ -35,12 +34,11 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     final repository = ref.read(repositoryProvider);
     final saved = await _showAdminDialog<bool>(
       context: context,
-      builder:
-          (_) => _CategoryEditor(
-            copy: widget.copy,
-            category: category,
-            onSave: repository.saveCategory,
-          ),
+      builder: (_) => _CategoryEditor(
+        copy: widget.copy,
+        category: category,
+        onSave: repository.saveCategory,
+      ),
     );
     if (saved == true && mounted) ref.invalidate(categoriesProvider);
   }
@@ -49,18 +47,16 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     final repository = ref.read(repositoryProvider);
     final saved = await _showAdminDialog<bool>(
       context: context,
-      builder:
-          (_) => _StockEditor(
-            copy: widget.copy,
-            product: product,
-            onSave:
-                (delta, reason, expiry) => repository.adjustStock(
-                  product.id,
-                  delta,
-                  reason,
-                  expiresAt: expiry,
-                ),
-          ),
+      builder: (_) => _StockEditor(
+        copy: widget.copy,
+        product: product,
+        onSave: (delta, reason, expiry) => repository.adjustStock(
+          product.id,
+          delta,
+          reason,
+          expiresAt: expiry,
+        ),
+      ),
     );
     if (saved == true && mounted) _refreshProducts(ref);
   }
@@ -99,10 +95,9 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                 label: Text(copy('Add category')),
               ),
               FilledButton.icon(
-                onPressed:
-                    categories.valueOrNull?.isNotEmpty == true
-                        ? () => _product(categories.valueOrNull!)
-                        : null,
+                onPressed: categories.valueOrNull?.isNotEmpty == true
+                    ? () => _product(categories.valueOrNull!)
+                    : null,
                 icon: const Icon(Icons.add),
                 label: Text(copy('Add product')),
               ),
@@ -114,45 +109,40 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
             value: categories,
             retry: () => ref.invalidate(categoriesProvider),
             copy: copy,
-            builder:
-                (values) => _Panel(
-                  padding: EdgeInsets.zero,
-                  child: ExpansionTile(
-                    title: Text(copy('Categories')),
-                    shape: const Border(),
-                    collapsedShape: const Border(),
-                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            for (final category in values)
-                              ActionChip(
-                                avatar: const Icon(
-                                  Icons.edit_outlined,
-                                  size: 16,
-                                ),
-                                label: Text(category.name),
-                                onPressed: () => _category(category),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
+            builder: (values) => _Panel(
+              padding: EdgeInsets.zero,
+              child: ExpansionTile(
+                title: Text(copy('Categories')),
+                shape: const Border(),
+                collapsedShape: const Border(),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final category in values)
+                          ActionChip(
+                            avatar: const Icon(Icons.edit_outlined, size: 16),
+                            label: Text(category.name),
+                            onPressed: () => _category(category),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
+              ),
+            ),
           ),
         const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
               child: TextField(
-                onChanged:
-                    (value) =>
-                        setState(() => _query = value.trim().toLowerCase()),
+                onChanged: (value) =>
+                    setState(() => _query = value.trim().toLowerCase()),
                 decoration: InputDecoration(
                   hintText: copy('Search products'),
                   prefixIcon: const Icon(Icons.search),
@@ -181,18 +171,17 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
             };
             final shown =
                 products.where((product) {
-                    final category = names[product.categoryId] ?? '';
-                    return (!_onlyLow ||
-                            (product.active &&
-                                product.stock <= product.lowStock)) &&
-                        '${product.name} ${product.brand} ${product.barcode} $category'
-                            .toLowerCase()
-                            .contains(_query);
-                  }).toList()
-                  ..sort(
-                    (a, b) =>
-                        a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-                  );
+                  final category = names[product.categoryId] ?? '';
+                  return (!_onlyLow ||
+                          (product.active &&
+                              product.stock <= product.lowStock)) &&
+                      '${product.name} ${product.brand} ${product.barcode} $category'
+                          .toLowerCase()
+                          .contains(_query);
+                }).toList()..sort(
+                  (a, b) =>
+                      a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+                );
             if (shown.isEmpty) {
               return _Panel(child: _Empty(copy('No products match.')));
             }
@@ -212,13 +201,10 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                       category: names[shown[index].categoryId] ?? '',
                       inventory: inventory,
                       copy: copy,
-                      edit:
-                          categories.valueOrNull?.isNotEmpty == true
-                              ? () => _product(
-                                categories.valueOrNull!,
-                                shown[index],
-                              )
-                              : null,
+                      edit: categories.valueOrNull?.isNotEmpty == true
+                          ? () =>
+                                _product(categories.valueOrNull!, shown[index])
+                          : null,
                       adjust: () => _stock(shown[index]),
                       history: inventory ? () => _history(shown[index]) : null,
                     ),
@@ -260,8 +246,9 @@ class _ProductTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final isLow = product.active && product.stock <= product.lowStock;
-    final expiry =
-        product.expiresAt == null ? null : _dateLabel(product.expiresAt!);
+    final expiry = product.expiresAt == null
+        ? null
+        : _dateLabel(product.expiresAt!);
     final facts = [
       if (category.isNotEmpty) category,
       if (product.size.isNotEmpty) product.size,
@@ -443,13 +430,12 @@ class _AdminFormState extends State<_AdminForm> {
         ),
         FilledButton(
           onPressed: _saving ? null : _save,
-          child:
-              _saving
-                  ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                  : Text(widget.copy('Save')),
+          child: _saving
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(widget.copy('Save')),
         ),
       ],
     ),
@@ -512,8 +498,8 @@ class _ProductEditorState extends State<_ProductEditor> {
     };
     _category =
         widget.categories.any((category) => category.id == product?.categoryId)
-            ? product!.categoryId
-            : widget.categories.first.id;
+        ? product!.categoryId
+        : widget.categories.first.id;
     _vegetarian = product?.vegetarian ?? true;
     _active = product?.active ?? true;
     _featured = product?.featured ?? false;
@@ -724,14 +710,13 @@ class _CategoryEditorState extends State<_CategoryEditor> {
     title: widget.copy(
       widget.category == null ? 'Add category' : 'Edit category',
     ),
-    onSave:
-        () => widget.onSave(
-          Category(
-            widget.category?.id ?? '',
-            _name.text.trim(),
-            image: _image.text.trim(),
-          ),
-        ),
+    onSave: () => widget.onSave(
+      Category(
+        widget.category?.id ?? '',
+        _name.text.trim(),
+        image: _image.text.trim(),
+      ),
+    ),
     fields: [
       _input(_name, widget.copy, 'Name', required: true),
       _input(_image, widget.copy, 'Image URL or asset path'),
@@ -848,9 +833,8 @@ class _Zones extends ConsumerWidget {
     final repository = ref.read(repositoryProvider);
     final saved = await _showAdminDialog<bool>(
       context: context,
-      builder:
-          (_) =>
-              _ZoneEditor(copy: copy, zone: zone, onSave: repository.saveZone),
+      builder: (_) =>
+          _ZoneEditor(copy: copy, zone: zone, onSave: repository.saveZone),
     );
     if (saved == true && context.mounted) {
       ref.invalidate(zonesProvider);
@@ -879,64 +863,53 @@ class _Zones extends ConsumerWidget {
         value: ref.watch(adminZonesProvider),
         retry: () => ref.invalidate(adminZonesProvider),
         copy: copy,
-        builder:
-            (zones) =>
-                zones.isEmpty
-                    ? _Panel(
-                      child: _Empty(copy('No delivery zones configured.')),
-                    )
-                    : Column(
-                      children: [
-                        for (final zone in zones)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _Panel(
-                              child: Row(
+        builder: (zones) => zones.isEmpty
+            ? _Panel(child: _Empty(copy('No delivery zones configured.')))
+            : Column(
+                children: [
+                  for (final zone in zones)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _Panel(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.location_on_outlined),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(Icons.location_on_outlined),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          zone.name,
-                                          style:
-                                              Theme.of(
-                                                context,
-                                              ).textTheme.titleMedium,
-                                        ),
-                                        if (zone.areas.isNotEmpty)
-                                          Text(zone.areas),
-                                        Text(
-                                          '${copy('Minimum order (₹)')} ${money(zone.minimum)} · ${copy('Delivery fee (₹)')} ${money(zone.fee)}',
-                                        ),
-                                        Text(
-                                          [
-                                            copy(
-                                              zone.active
-                                                  ? 'Active'
-                                                  : 'Inactive',
-                                            ),
-                                            if (zone.preorderOnly)
-                                              copy('Preorder only'),
-                                          ].join(' · '),
-                                        ),
-                                      ],
-                                    ),
+                                  Text(
+                                    zone.name,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
                                   ),
-                                  IconButton(
-                                    tooltip: copy('Edit zone'),
-                                    onPressed: () => _edit(context, ref, zone),
-                                    icon: const Icon(Icons.edit_outlined),
+                                  if (zone.areas.isNotEmpty) Text(zone.areas),
+                                  Text(
+                                    '${copy('Minimum order (₹)')} ${money(zone.minimum)} · ${copy('Delivery fee (₹)')} ${money(zone.fee)}',
+                                  ),
+                                  Text(
+                                    [
+                                      copy(zone.active ? 'Active' : 'Inactive'),
+                                      if (zone.preorderOnly)
+                                        copy('Preorder only'),
+                                    ].join(' · '),
                                   ),
                                 ],
                               ),
                             ),
-                          ),
-                      ],
+                            IconButton(
+                              tooltip: copy('Edit zone'),
+                              onPressed: () => _edit(context, ref, zone),
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
+                ],
+              ),
       ),
     ],
   );
@@ -982,18 +955,17 @@ class _ZoneEditorState extends State<_ZoneEditor> {
     return _AdminForm(
       copy: copy,
       title: copy(widget.zone == null ? 'Add zone' : 'Edit zone'),
-      onSave:
-          () => widget.onSave(
-            DeliveryZone(
-              widget.zone?.id ?? '',
-              _name.text.trim(),
-              _parsePaise(_minimum.text)!,
-              _parsePaise(_fee.text)!,
-              areas: _areas.text.trim(),
-              active: _active,
-              preorderOnly: _preorderOnly,
-            ),
-          ),
+      onSave: () => widget.onSave(
+        DeliveryZone(
+          widget.zone?.id ?? '',
+          _name.text.trim(),
+          _parsePaise(_minimum.text)!,
+          _parsePaise(_fee.text)!,
+          areas: _areas.text.trim(),
+          active: _active,
+          preorderOnly: _preorderOnly,
+        ),
+      ),
       fields: [
         _input(_name, copy, 'Name', required: true),
         _input(_areas, copy, 'Service areas', required: true, lines: 2),
@@ -1016,10 +988,9 @@ class _ZoneEditorState extends State<_ZoneEditor> {
   }
 }
 
-String _amountText(int? paise) =>
-    paise == null
-        ? ''
-        : '${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}';
+String _amountText(int? paise) => paise == null
+    ? ''
+    : '${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}';
 
 int? _parsePaise(String value) {
   final match = RegExp(r'^(\d{1,7})(?:\.(\d{1,2}))?$').firstMatch(value.trim());
@@ -1038,10 +1009,9 @@ TextFormField _input(
   controller: controller,
   maxLines: lines,
   decoration: InputDecoration(labelText: copy(label)),
-  validator:
-      required
-          ? (value) => value?.trim().isEmpty != false ? copy('Required') : null
-          : null,
+  validator: required
+      ? (value) => value?.trim().isEmpty != false ? copy('Required') : null
+      : null,
 );
 
 TextFormField _paiseInput(
@@ -1052,9 +1022,7 @@ TextFormField _paiseInput(
   controller: controller,
   keyboardType: const TextInputType.numberWithOptions(decimal: true),
   decoration: InputDecoration(labelText: copy(label)),
-  validator:
-      (value) =>
-          _parsePaise(value ?? '') == null
-              ? copy('Enter a valid amount with up to two decimals.')
-              : null,
+  validator: (value) => _parsePaise(value ?? '') == null
+      ? copy('Enter a valid amount with up to two decimals.')
+      : null,
 );

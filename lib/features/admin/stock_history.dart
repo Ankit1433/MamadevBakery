@@ -40,9 +40,8 @@ class _StockHistory extends ConsumerWidget {
                 itemCount: newestFirst.length,
                 shrinkWrap: true,
                 separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder:
-                    (context, index) =>
-                        _MovementTile(movement: newestFirst[index], copy: copy),
+                itemBuilder: (context, index) =>
+                    _MovementTile(movement: newestFirst[index], copy: copy),
               ),
             );
           },

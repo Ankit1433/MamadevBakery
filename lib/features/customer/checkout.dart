@@ -141,16 +141,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final delivery = _fulfillment == Fulfillment.delivery;
     final zones = ref.watch(zonesProvider).valueOrNull;
     final deliveryUnavailable = zones != null && !zones.any(allowsHomeDelivery);
-    final savedAddresses =
-        delivery && user != null ? ref.watch(addressesProvider) : null;
+    final savedAddresses = delivery && user != null
+        ? ref.watch(addressesProvider)
+        : null;
     final list = savedAddresses?.valueOrNull ?? <Address>[];
-    final selectedAddress =
-        delivery
-            ? (list
-                    .where((address) => address.id == _selectedAddressId)
-                    .firstOrNull ??
-                list.firstOrNull)
-            : null;
+    final selectedAddress = delivery
+        ? (list
+                  .where((address) => address.id == _selectedAddressId)
+                  .firstOrNull ??
+              list.firstOrNull)
+        : null;
     final request = _request(cart, selectedAddress);
     final canQuote =
         user != null &&
@@ -185,13 +185,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     avatar: const Icon(Icons.storefront_outlined, size: 19),
                     label: const Text('Store pickup'),
                     selected: !delivery,
-                    onSelected:
-                        _placing
-                            ? null
-                            : (_) => setState(() {
-                              _fulfillment = Fulfillment.pickup;
-                              _placementError = null;
-                            }),
+                    onSelected: _placing
+                        ? null
+                        : (_) => setState(() {
+                            _fulfillment = Fulfillment.pickup;
+                            _placementError = null;
+                          }),
                   ),
                   ChoiceChip(
                     key: const ValueKey('checkout-delivery'),
@@ -201,13 +200,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ),
                     label: const Text('Home delivery'),
                     selected: delivery,
-                    onSelected:
-                        _placing || deliveryUnavailable
-                            ? null
-                            : (_) => setState(() {
-                              _fulfillment = Fulfillment.delivery;
-                              _placementError = null;
-                            }),
+                    onSelected: _placing || deliveryUnavailable
+                        ? null
+                        : (_) => setState(() {
+                            _fulfillment = Fulfillment.delivery;
+                            _placementError = null;
+                          }),
                   ),
                 ],
               ),
@@ -222,24 +220,21 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 const Text('Sign in to choose or add a delivery address.')
               else ...[
                 savedAddresses!.when(
-                  data:
-                      (addresses) => _AddressSelection(
-                        addresses: addresses,
-                        selected: selectedAddress,
-                        enabled: !_placing,
-                        onChanged:
-                            (id) => setState(() {
-                              _selectedAddressId = id;
-                              _placementError = null;
-                            }),
-                        onAdd: _addAddress,
-                      ),
+                  data: (addresses) => _AddressSelection(
+                    addresses: addresses,
+                    selected: selectedAddress,
+                    enabled: !_placing,
+                    onChanged: (id) => setState(() {
+                      _selectedAddressId = id;
+                      _placementError = null;
+                    }),
+                    onAdd: _addAddress,
+                  ),
                   loading: () => const LinearProgressIndicator(),
-                  error:
-                      (error, _) => CustomerError(
-                        error,
-                        retry: () => ref.invalidate(addressesProvider),
-                      ),
+                  error: (error, _) => CustomerError(
+                    error,
+                    retry: () => ref.invalidate(addressesProvider),
+                  ),
                 ),
                 const SizedBox(height: 13),
                 DropdownButtonFormField<String>(
@@ -249,10 +244,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     labelText: 'Preferred delivery time',
                     helperText: 'The bakery confirms your requested time.',
                   ),
-                  onChanged:
-                      _placing
-                          ? null
-                          : (value) => setState(() => _slot = value ?? ''),
+                  onChanged: _placing
+                      ? null
+                      : (value) => setState(() => _slot = value ?? ''),
                   items: const [
                     DropdownMenuItem(
                       value: '',
@@ -276,10 +270,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 maxLength: 250,
                 maxLines: 2,
                 decoration: InputDecoration(
-                  labelText:
-                      delivery
-                          ? 'Delivery instructions (optional)'
-                          : 'Pickup instructions (optional)',
+                  labelText: delivery
+                      ? 'Delivery instructions (optional)'
+                      : 'Pickup instructions (optional)',
                   alignLabelWithHint: true,
                 ),
               ),
@@ -332,13 +325,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           else if (user == null)
             FilledButton(
               key: const ValueKey('checkout-sign-in'),
-              onPressed:
-                  () => context.push(
-                    Uri(
-                      path: BakeryRoutes.profile,
-                      queryParameters: {'returnTo': BakeryRoutes.checkout},
-                    ).toString(),
-                  ),
+              onPressed: () => context.push(
+                Uri(
+                  path: BakeryRoutes.profile,
+                  queryParameters: {'returnTo': BakeryRoutes.checkout},
+                ).toString(),
+              ),
               child: const Text('Sign in to continue'),
             )
           else if (!canQuote)
@@ -422,25 +414,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ),
         const PageHeading('Checkout'),
         LayoutBuilder(
-          builder:
-              (context, constraints) =>
-                  constraints.maxWidth >= 730
-                      ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(flex: 6, child: shippingForm),
-                          const SizedBox(width: 20),
-                          Expanded(flex: 4, child: summary),
-                        ],
-                      )
-                      : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          shippingForm,
-                          const SizedBox(height: 14),
-                          summary,
-                        ],
-                      ),
+          builder: (context, constraints) => constraints.maxWidth >= 730
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 6, child: shippingForm),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 4, child: summary),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [shippingForm, const SizedBox(height: 14), summary],
+                ),
         ),
       ],
     );

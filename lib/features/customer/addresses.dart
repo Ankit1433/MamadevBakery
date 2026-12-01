@@ -12,8 +12,9 @@ String customerRequestId() {
   final bytes = List<int>.generate(16, (_) => random.nextInt(256));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  final hex =
-      bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+  final hex = bytes
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
       '${hex.substring(16, 20)}-${hex.substring(20)}';
 }
@@ -82,10 +83,9 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
   @override
   Widget build(BuildContext context) {
     final zones = ref.watch(zonesProvider);
-    final active =
-        (zones.valueOrNull ?? <DeliveryZone>[])
-            .where(allowsHomeDelivery)
-            .toList();
+    final active = (zones.valueOrNull ?? <DeliveryZone>[])
+        .where(allowsHomeDelivery)
+        .toList();
     final selected = active.where((zone) => zone.id == _zoneId).firstOrNull;
     return AlertDialog(
       title: Text(
@@ -112,11 +112,8 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                     hintText: 'Home or office',
                     counterText: '',
                   ),
-                  validator:
-                      (value) =>
-                          (value?.trim().isEmpty ?? true)
-                              ? 'Enter a label.'
-                              : null,
+                  validator: (value) =>
+                      (value?.trim().isEmpty ?? true) ? 'Enter a label.' : null,
                 ),
                 const SizedBox(height: 12),
                 if (zones.isLoading) const LinearProgressIndicator(),
@@ -130,10 +127,9 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                     decoration: const InputDecoration(
                       labelText: 'Delivery area',
                     ),
-                    onChanged:
-                        _busy
-                            ? null
-                            : (value) => setState(() => _zoneId = value),
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() => _zoneId = value),
                     items: [
                       for (final zone in active)
                         DropdownMenuItem(
@@ -144,9 +140,8 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                           ),
                         ),
                     ],
-                    validator:
-                        (value) =>
-                            value == null ? 'Select your delivery area.' : null,
+                    validator: (value) =>
+                        value == null ? 'Select your delivery area.' : null,
                   ),
                 if (selected != null && selected.areas.isNotEmpty)
                   Padding(
@@ -170,11 +165,9 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                     alignLabelWithHint: true,
                     counterText: '',
                   ),
-                  validator:
-                      (value) =>
-                          (value?.trim().length ?? 0) < 8
-                              ? 'Enter your complete address.'
-                              : null,
+                  validator: (value) => (value?.trim().length ?? 0) < 8
+                      ? 'Enter your complete address.'
+                      : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -187,13 +180,12 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                     labelText: 'Contact phone',
                     counterText: '',
                   ),
-                  validator:
-                      (value) =>
-                          !RegExp(
-                                r'^\+?[0-9]{10,15}$',
-                              ).hasMatch(value?.trim() ?? '')
-                              ? 'Use 10–15 digits, with an optional + prefix.'
-                              : null,
+                  validator: (value) =>
+                      !RegExp(
+                        r'^\+?[0-9]{10,15}$',
+                      ).hasMatch(value?.trim() ?? '')
+                      ? 'Use 10–15 digits, with an optional + prefix.'
+                      : null,
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 11),

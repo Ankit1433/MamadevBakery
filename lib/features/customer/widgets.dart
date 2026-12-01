@@ -8,18 +8,18 @@ const customerWidth = 1200.0;
 
 Color panelColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF302421)
-        : BakeryColors.paper;
+    ? const Color(0xFF302421)
+    : BakeryColors.paper;
 
 Color borderColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF493932)
-        : BakeryColors.line;
+    ? const Color(0xFF493932)
+    : BakeryColors.line;
 
 Color mutedColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFFD2BEB4)
-        : BakeryColors.muted;
+    ? const Color(0xFFD2BEB4)
+    : BakeryColors.muted;
 
 class CustomerPage extends StatelessWidget {
   const CustomerPage({
@@ -209,10 +209,9 @@ class CustomerError extends StatelessWidget {
     icon: Icons.error_outline,
     message: 'Something went wrong',
     detail: errorText(error),
-    action:
-        retry == null
-            ? null
-            : OutlinedButton(onPressed: retry, child: const Text('Try again')),
+    action: retry == null
+        ? null
+        : OutlinedButton(onPressed: retry, child: const Text('Try again')),
   );
 }
 

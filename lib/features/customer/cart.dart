@@ -32,14 +32,13 @@ class CartScreen extends ConsumerWidget {
           ref
               .watch(productsProvider)
               .when(
-                data:
-                    (products) => _CartContents(cart: cart, products: products),
+                data: (products) =>
+                    _CartContents(cart: cart, products: products),
                 loading: CustomerLoading.new,
-                error:
-                    (error, _) => CustomerError(
-                      error,
-                      retry: () => ref.invalidate(productsProvider),
-                    ),
+                error: (error, _) => CustomerError(
+                  error,
+                  retry: () => ref.invalidate(productsProvider),
+                ),
               ),
       ],
     );
@@ -112,32 +111,27 @@ class _CartContents extends ConsumerWidget {
         ],
       ),
     );
-    final addOns =
-        products
-            .where(
-              (product) => product.stock > 0 && !cart.containsKey(product.id),
-            )
-            .take(4)
-            .toList();
+    final addOns = products
+        .where((product) => product.stock > 0 && !cart.containsKey(product.id))
+        .take(4)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LayoutBuilder(
-          builder:
-              (context, constraints) =>
-                  constraints.maxWidth >= 720
-                      ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(flex: 6, child: items),
-                          const SizedBox(width: 20),
-                          Expanded(flex: 4, child: summary),
-                        ],
-                      )
-                      : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [items, const SizedBox(height: 14), summary],
-                      ),
+          builder: (context, constraints) => constraints.maxWidth >= 720
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 6, child: items),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 4, child: summary),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [items, const SizedBox(height: 14), summary],
+                ),
         ),
         if (addOns.isNotEmpty) ...[
           const SizedBox(height: 26),
@@ -207,10 +201,9 @@ class _CartItem extends ConsumerWidget {
                     compact: true,
                     quantity: quantity,
                     onRemove: () => controller.setQuantity(item, quantity - 1),
-                    onAdd:
-                        quantity >= orderableQuantity(item)
-                            ? null
-                            : () => controller.add(item),
+                    onAdd: quantity >= orderableQuantity(item)
+                        ? null
+                        : () => controller.add(item),
                   ),
                 ],
               ],

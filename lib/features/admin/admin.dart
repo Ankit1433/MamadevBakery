@@ -42,19 +42,16 @@ class AdminScreen extends ConsumerWidget {
     return ref
         .watch(userProvider)
         .when(
-          loading:
-              () => const Scaffold(
-                body: Center(child: CircularProgressIndicator()),
+          loading: () =>
+              const Scaffold(body: Center(child: CircularProgressIndicator())),
+          error: (error, _) => Scaffold(
+            body: Center(
+              child: _Retry(
+                error: error,
+                retry: () => ref.invalidate(userProvider),
               ),
-          error:
-              (error, _) => Scaffold(
-                body: Center(
-                  child: _Retry(
-                    error: error,
-                    retry: () => ref.invalidate(userProvider),
-                  ),
-                ),
-              ),
+            ),
+          ),
           data: (user) {
             if (user?.isAdmin == true) {
               return _AdminConsole(key: ValueKey(user!.id), user: user);
@@ -88,20 +85,17 @@ class AdminScreen extends ConsumerWidget {
                             runSpacing: 10,
                             children: [
                               FilledButton(
-                                onPressed:
-                                    () => context.go(
-                                      '${BakeryRoutes.profile}?returnTo=${BakeryRoutes.admin}',
-                                    ),
+                                onPressed: () => context.go(
+                                  '${BakeryRoutes.profile}?returnTo=${BakeryRoutes.admin}',
+                                ),
                                 child: const Text('Go to account'),
                               ),
                               if (repository.isDemo)
                                 OutlinedButton(
-                                  onPressed:
-                                      () => _perform(
-                                        context,
-                                        () =>
-                                            repository.signInDemo(admin: true),
-                                      ),
+                                  onPressed: () => _perform(
+                                    context,
+                                    () => repository.signInDemo(admin: true),
+                                  ),
                                   child: const Text('Open staff demo'),
                                 ),
                               TextButton(
@@ -165,17 +159,13 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                   _AdminTopBar(
                     wide: wide,
                     copy: copy,
-                    name:
-                        widget.user.name.isEmpty
-                            ? widget.user.email
-                            : widget.user.name,
+                    name: widget.user.name.isEmpty
+                        ? widget.user.email
+                        : widget.user.name,
                     section: _active,
                     onLocale: () => setState(() => _gujarati = !_gujarati),
-                    onSignOut:
-                        () => _perform(
-                          context,
-                          ref.read(repositoryProvider).signOut,
-                        ),
+                    onSignOut: () =>
+                        _perform(context, ref.read(repositoryProvider).signOut),
                   ),
                   Expanded(
                     child: SingleChildScrollView(
@@ -341,12 +331,11 @@ class _AdminTopBar extends StatelessWidget {
         children: [
           if (!wide)
             Builder(
-              builder:
-                  (context) => IconButton(
-                    tooltip: copy('Open menu'),
-                    icon: const Icon(Icons.menu),
-                    onPressed: () => Scaffold.of(context).openDrawer(),
-                  ),
+              builder: (context) => IconButton(
+                tooltip: copy('Open menu'),
+                icon: const Icon(Icons.menu),
+                onPressed: () => Scaffold.of(context).openDrawer(),
+              ),
             ),
           Expanded(
             child: Text(
@@ -380,13 +369,13 @@ class _AdminTopBar extends StatelessWidget {
 
 Color _panelColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF302421)
-        : BakeryColors.paper;
+    ? const Color(0xFF302421)
+    : BakeryColors.paper;
 
 Color _borderColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF57443E)
-        : BakeryColors.line;
+    ? const Color(0xFF57443E)
+    : BakeryColors.line;
 
 class _Panel extends StatelessWidget {
   const _Panel({required this.child, this.padding = const EdgeInsets.all(18)});
@@ -486,13 +475,12 @@ class _Read<T> extends StatelessWidget {
   Widget build(BuildContext context) => value.when(
     data: builder,
     error: (error, _) => _Retry(error: error, retry: retry, copy: copy),
-    loading:
-        () => const _Panel(
-          child: SizedBox(
-            height: 120,
-            child: Center(child: CircularProgressIndicator()),
-          ),
-        ),
+    loading: () => const _Panel(
+      child: SizedBox(
+        height: 120,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    ),
   );
 }
 
@@ -520,23 +508,22 @@ Future<T?> _showAdminDialog<T>({
   required WidgetBuilder builder,
 }) => showDialog<T>(
   context: context,
-  builder:
-      (context) => Consumer(
-        builder: (context, ref, _) {
-          if (ref.watch(userProvider).valueOrNull?.isAdmin == true) {
-            return builder(context);
-          }
-          return AlertDialog(
-            content: const Text('Staff access required.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
-      ),
+  builder: (context) => Consumer(
+    builder: (context, ref, _) {
+      if (ref.watch(userProvider).valueOrNull?.isAdmin == true) {
+        return builder(context);
+      }
+      return AlertDialog(
+        content: const Text('Staff access required.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      );
+    },
+  ),
 );
 
 Future<bool> _perform(

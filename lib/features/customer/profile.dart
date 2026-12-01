@@ -22,17 +22,12 @@ class ProfileScreen extends ConsumerWidget {
       children: [
         const PageHeading('Your profile'),
         user.when(
-          data:
-              (account) =>
-                  account == null
-                      ? _SignInForm(checkout: checkout)
-                      : _AccountDetails(account: account, checkout: checkout),
+          data: (account) => account == null
+              ? _SignInForm(checkout: checkout)
+              : _AccountDetails(account: account, checkout: checkout),
           loading: CustomerLoading.new,
-          error:
-              (error, _) => CustomerError(
-                error,
-                retry: () => ref.invalidate(userProvider),
-              ),
+          error: (error, _) =>
+              CustomerError(error, retry: () => ref.invalidate(userProvider)),
         ),
       ],
     );
@@ -143,8 +138,9 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 key: const ValueKey('demo-admin'),
-                onPressed:
-                    _busy ? null : () => _submit(demo: true, admin: true),
+                onPressed: _busy
+                    ? null
+                    : () => _submit(demo: true, admin: true),
                 icon: const Icon(Icons.store_outlined),
                 label: const Text('Use demo admin'),
               ),
@@ -167,11 +163,9 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                           labelText: 'Name',
                           counterText: '',
                         ),
-                        validator:
-                            (value) =>
-                                (value?.trim().isEmpty ?? true)
-                                    ? 'Enter your name.'
-                                    : null,
+                        validator: (value) => (value?.trim().isEmpty ?? true)
+                            ? 'Enter your name.'
+                            : null,
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -186,13 +180,12 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                         labelText: 'Email',
                         counterText: '',
                       ),
-                      validator:
-                          (value) =>
-                              !RegExp(
-                                    r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                                  ).hasMatch(value?.trim() ?? '')
-                                  ? 'Enter a valid email address.'
-                                  : null,
+                      validator: (value) =>
+                          !RegExp(
+                            r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                          ).hasMatch(value?.trim() ?? '')
+                          ? 'Enter a valid email address.'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -209,12 +202,11 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                       decoration: InputDecoration(
                         labelText: 'Password',
                         suffixIcon: IconButton(
-                          onPressed:
-                              () => setState(
-                                () => _hidePassword = !_hidePassword,
-                              ),
-                          tooltip:
-                              _hidePassword ? 'Show password' : 'Hide password',
+                          onPressed: () =>
+                              setState(() => _hidePassword = !_hidePassword),
+                          tooltip: _hidePassword
+                              ? 'Show password'
+                              : 'Hide password',
                           icon: Icon(
                             _hidePassword
                                 ? Icons.visibility_outlined
@@ -239,13 +231,12 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                       child: Text(_creating ? 'Create account' : 'Sign in'),
                     ),
                     TextButton(
-                      onPressed:
-                          _busy
-                              ? null
-                              : () => setState(() {
-                                _creating = !_creating;
-                                _message = null;
-                              }),
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _creating = !_creating;
+                              _message = null;
+                            }),
                       child: Text(
                         _creating
                             ? 'I already have an account'
@@ -265,10 +256,9 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
             Text(
               _message!,
               style: TextStyle(
-                color:
-                    _failed
-                        ? Theme.of(context).colorScheme.error
-                        : mutedColor(context),
+                color: _failed
+                    ? Theme.of(context).colorScheme.error
+                    : mutedColor(context),
               ),
             ),
           ],
@@ -306,21 +296,20 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
   Future<void> _delete(Address address) async {
     final accepted = await showDialog<bool>(
       context: context,
-      builder:
-          (context) => AlertDialog(
-            title: const Text('Remove saved address?'),
-            content: Text('Remove ${address.label} from your saved addresses.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Remove'),
-              ),
-            ],
+      builder: (context) => AlertDialog(
+        title: const Text('Remove saved address?'),
+        content: Text('Remove ${address.label} from your saved addresses.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
           ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
     );
     if (!mounted || accepted != true) return;
     setState(() => _deleting = address.id);
@@ -407,69 +396,65 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
               ref
                   .watch(addressesProvider)
                   .when(
-                    data:
-                        (items) =>
-                            items.isEmpty
-                                ? Text(
-                                  'Save an address for local delivery.',
-                                  style: TextStyle(color: mutedColor(context)),
-                                )
-                                : Column(
-                                  children: [
-                                    for (final address in items) ...[
-                                      Divider(
-                                        color: borderColor(context),
-                                        height: 18,
+                    data: (items) => items.isEmpty
+                        ? Text(
+                            'Save an address for local delivery.',
+                            style: TextStyle(color: mutedColor(context)),
+                          )
+                        : Column(
+                            children: [
+                              for (final address in items) ...[
+                                Divider(
+                                  color: borderColor(context),
+                                  height: 18,
+                                ),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(
+                                    Icons.location_on_outlined,
+                                  ),
+                                  title: Text(
+                                    address.label,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${address.line}\n${address.phone}',
+                                  ),
+                                  trailing: PopupMenuButton<String>(
+                                    tooltip: 'Address options',
+                                    enabled: _deleting == null,
+                                    onSelected: (selection) {
+                                      if (selection == 'edit') {
+                                        editCustomerAddress(
+                                          context,
+                                          address: address,
+                                        );
+                                      } else {
+                                        _delete(address);
+                                      }
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Edit'),
                                       ),
-                                      ListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        leading: const Icon(
-                                          Icons.location_on_outlined,
-                                        ),
-                                        title: Text(
-                                          address.label,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          '${address.line}\n${address.phone}',
-                                        ),
-                                        trailing: PopupMenuButton<String>(
-                                          tooltip: 'Address options',
-                                          enabled: _deleting == null,
-                                          onSelected: (selection) {
-                                            if (selection == 'edit') {
-                                              editCustomerAddress(
-                                                context,
-                                                address: address,
-                                              );
-                                            } else {
-                                              _delete(address);
-                                            }
-                                          },
-                                          itemBuilder:
-                                              (_) => const [
-                                                PopupMenuItem(
-                                                  value: 'edit',
-                                                  child: Text('Edit'),
-                                                ),
-                                                PopupMenuItem(
-                                                  value: 'remove',
-                                                  child: Text('Remove'),
-                                                ),
-                                              ],
-                                        ),
+                                      PopupMenuItem(
+                                        value: 'remove',
+                                        child: Text('Remove'),
                                       ),
                                     ],
-                                  ],
+                                  ),
                                 ),
+                              ],
+                            ],
+                          ),
                     loading: () => const LinearProgressIndicator(),
-                    error:
-                        (error, _) => CustomerError(
-                          error,
-                          retry: () => ref.invalidate(addressesProvider),
-                        ),
+                    error: (error, _) => CustomerError(
+                      error,
+                      retry: () => ref.invalidate(addressesProvider),
+                    ),
                   ),
             ],
           ),
@@ -497,10 +482,9 @@ bool get hasWhatsAppSupport =>
 
 Future<void> contactBakery(BuildContext context, {String? orderId}) async {
   if (!hasWhatsAppSupport) return;
-  final message =
-      orderId == null
-          ? 'Hello, I have a question for the bakery.'
-          : 'Hello, I have a question about order #${orderNumber(orderId)}.';
+  final message = orderId == null
+      ? 'Hello, I have a question for the bakery.'
+      : 'Hello, I have a question about order #${orderNumber(orderId)}.';
   try {
     final opened = await launchUrl(
       Uri.https('wa.me', '/$_whatsAppNumber', {'text': message}),

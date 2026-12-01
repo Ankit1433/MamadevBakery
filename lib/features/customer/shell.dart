@@ -40,7 +40,10 @@ class CustomerShell extends ConsumerWidget {
         selectedIcon: Icon(Icons.grid_view_rounded),
         label: 'Categories',
       ),
-      NavigationDestination(icon: _CartIcon(count: count), label: 'Cart'),
+      NavigationDestination(
+        icon: _CartIcon(count: count),
+        label: 'Cart',
+      ),
       const NavigationDestination(
         icon: Icon(Icons.receipt_long_outlined),
         selectedIcon: Icon(Icons.receipt_long_rounded),
@@ -63,25 +66,23 @@ class CustomerShell extends ConsumerWidget {
           Expanded(child: child),
         ],
       ),
-      bottomNavigationBar:
-          wide
-              ? null
-              : NavigationBar(
-                height: 66,
-                backgroundColor: panelColor(context),
-                selectedIndex: index,
-                onDestinationSelected:
-                    (next) => context.go(
-                      [
-                        BakeryRoutes.home,
-                        BakeryRoutes.categories,
-                        BakeryRoutes.cart,
-                        BakeryRoutes.orders,
-                        BakeryRoutes.profile,
-                      ][next],
-                    ),
-                destinations: destinations,
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              height: 66,
+              backgroundColor: panelColor(context),
+              selectedIndex: index,
+              onDestinationSelected: (next) => context.go(
+                [
+                  BakeryRoutes.home,
+                  BakeryRoutes.categories,
+                  BakeryRoutes.cart,
+                  BakeryRoutes.orders,
+                  BakeryRoutes.profile,
+                ][next],
               ),
+              destinations: destinations,
+            ),
     );
   }
 }
@@ -113,72 +114,65 @@ class _Header extends StatelessWidget {
               horizontal: wide ? 32 : 14,
               vertical: wide ? 14 : 9,
             ),
-            child:
-                wide
-                    ? Row(
-                      children: [
-                        const SizedBox(width: 178, child: _Brand()),
-                        const SizedBox(width: 17),
-                        SizedBox(
-                          height: 35,
-                          child: VerticalDivider(
-                            color: borderColor(context),
-                            width: 1,
-                          ),
+            child: wide
+                ? Row(
+                    children: [
+                      const SizedBox(width: 178, child: _Brand()),
+                      const SizedBox(width: 17),
+                      SizedBox(
+                        height: 35,
+                        child: VerticalDivider(
+                          color: borderColor(context),
+                          width: 1,
                         ),
-                        const SizedBox(width: 16),
-                        const _Location(),
-                        const SizedBox(width: 22),
-                        Expanded(
-                          child: SearchField(
-                            key: ValueKey(query),
-                            initialQuery: query,
-                          ),
+                      ),
+                      const SizedBox(width: 16),
+                      const _Location(),
+                      const SizedBox(width: 22),
+                      Expanded(
+                        child: SearchField(
+                          key: ValueKey(query),
+                          initialQuery: query,
                         ),
-                        const SizedBox(width: 12),
-                        IconButton(
-                          tooltip: 'Orders',
-                          onPressed: () => context.go(BakeryRoutes.orders),
-                          icon: const Icon(
-                            Icons.receipt_long_outlined,
-                            size: 23,
-                          ),
-                          color:
-                              activePath.startsWith('/orders') ? color : null,
-                        ),
-                        IconButton(
-                          tooltip: 'Profile',
-                          onPressed: () => context.go(BakeryRoutes.profile),
-                          icon: const Icon(Icons.person_outline, size: 25),
-                          color:
-                              activePath == BakeryRoutes.profile ? color : null,
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.icon(
-                          onPressed: () => context.go(BakeryRoutes.cart),
-                          icon: const Icon(
-                            Icons.shopping_bag_outlined,
-                            size: 20,
-                          ),
-                          label: Text(count == 0 ? 'Cart' : 'Cart · $count'),
-                        ),
-                      ],
-                    )
-                    : Row(
-                      children: [
-                        const Expanded(child: _Brand()),
-                        IconButton(
-                          icon: const Icon(Icons.search),
-                          tooltip: 'Search products',
-                          onPressed: () => context.go(BakeryRoutes.categories),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.location_on_outlined, color: color),
-                          tooltip: bakeryLocation,
-                          onPressed: () => showDeliveryInformation(context),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 12),
+                      IconButton(
+                        tooltip: 'Orders',
+                        onPressed: () => context.go(BakeryRoutes.orders),
+                        icon: const Icon(Icons.receipt_long_outlined, size: 23),
+                        color: activePath.startsWith('/orders') ? color : null,
+                      ),
+                      IconButton(
+                        tooltip: 'Profile',
+                        onPressed: () => context.go(BakeryRoutes.profile),
+                        icon: const Icon(Icons.person_outline, size: 25),
+                        color: activePath == BakeryRoutes.profile
+                            ? color
+                            : null,
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        onPressed: () => context.go(BakeryRoutes.cart),
+                        icon: const Icon(Icons.shopping_bag_outlined, size: 20),
+                        label: Text(count == 0 ? 'Cart' : 'Cart · $count'),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      const Expanded(child: _Brand()),
+                      IconButton(
+                        icon: const Icon(Icons.search),
+                        tooltip: 'Search products',
+                        onPressed: () => context.go(BakeryRoutes.categories),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.location_on_outlined, color: color),
+                        tooltip: bakeryLocation,
+                        onPressed: () => showDeliveryInformation(context),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -344,57 +338,51 @@ class _SearchFieldState extends State<SearchField> {
 
 Future<void> showDeliveryInformation(BuildContext context) => showDialog<void>(
   context: context,
-  builder:
-      (context) => Consumer(
-        builder: (context, ref, child) {
-          final zones = ref.watch(zonesProvider);
-          return AlertDialog(
-            title: const Text('Pickup & delivery'),
-            content: SizedBox(
-              width: 430,
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Free pickup in $bakeryLocation.'),
-                    const SizedBox(height: 14),
-                    zones.when(
-                      data:
-                          (items) =>
-                              items.isEmpty
-                                  ? const Text('Pickup is currently available.')
-                                  : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      for (final zone in items)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 12,
-                                          ),
-                                          child: Text(
-                                            '${zone.name}${zone.areas.isEmpty ? '' : ' · ${zone.areas}'}\n'
-                                            'Minimum ${money(zone.minimum)} · ${money(zone.fee)} delivery'
-                                            '${zone.preorderOnly ? ' · Preorders only' : ''}',
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                      loading: () => const LinearProgressIndicator(),
-                      error: (error, _) => Text(errorText(error)),
-                    ),
-                  ],
+  builder: (context) => Consumer(
+    builder: (context, ref, child) {
+      final zones = ref.watch(zonesProvider);
+      return AlertDialog(
+        title: const Text('Pickup & delivery'),
+        content: SizedBox(
+          width: 430,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Free pickup in $bakeryLocation.'),
+                const SizedBox(height: 14),
+                zones.when(
+                  data: (items) => items.isEmpty
+                      ? const Text('Pickup is currently available.')
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final zone in items)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Text(
+                                  '${zone.name}${zone.areas.isEmpty ? '' : ' · ${zone.areas}'}\n'
+                                  'Minimum ${money(zone.minimum)} · ${money(zone.fee)} delivery'
+                                  '${zone.preorderOnly ? ' · Preorders only' : ''}',
+                                ),
+                              ),
+                          ],
+                        ),
+                  loading: () => const LinearProgressIndicator(),
+                  error: (error, _) => Text(errorText(error)),
                 ),
-              ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
-      ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      );
+    },
+  ),
 );
