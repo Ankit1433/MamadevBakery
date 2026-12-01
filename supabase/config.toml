@@ -49,3 +49,6 @@ verify_jwt = false # Razorpay authenticates requests with the webhook signature.
 
 [functions.razorpay-checkout]
 verify_jwt = false # The function verifies its user, callback, or scheduler authentication.
+
+[functions.bakery-notifications]
+verify_jwt = false # Only the notification worker's scheduler secret is accepted.
