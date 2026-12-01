@@ -1,0 +1,1011 @@
+part of 'admin.dart';
+
+class _Catalogue extends ConsumerStatefulWidget {
+  const _Catalogue({required this.copy, this.inventory = false});
+
+  final _Copy copy;
+  final bool inventory;
+
+  @override
+  ConsumerState<_Catalogue> createState() => _CatalogueState();
+}
+
+class _CatalogueState extends ConsumerState<_Catalogue> {
+  String _query = '';
+  bool _onlyLow = false;
+  int _visible = 35;
+
+  Future<void> _product(List<Category> categories, [Product? product]) async {
+    final repository = ref.read(repositoryProvider);
+    final saved = await _showAdminDialog<bool>(
+      context: context,
+      builder:
+          (_) => _ProductEditor(
+            copy: widget.copy,
+            categories: categories,
+            product: product,
+            onSave: repository.saveProduct,
+            onUpload: repository.uploadImage,
+          ),
+    );
+    if (saved == true && mounted) _refreshProducts(ref);
+  }
+
+  Future<void> _category([Category? category]) async {
+    final repository = ref.read(repositoryProvider);
+    final saved = await _showAdminDialog<bool>(
+      context: context,
+      builder:
+          (_) => _CategoryEditor(
+            copy: widget.copy,
+            category: category,
+            onSave: repository.saveCategory,
+          ),
+    );
+    if (saved == true && mounted) ref.invalidate(categoriesProvider);
+  }
+
+  Future<void> _stock(Product product) async {
+    final repository = ref.read(repositoryProvider);
+    final saved = await _showAdminDialog<bool>(
+      context: context,
+      builder:
+          (_) => _StockEditor(
+            copy: widget.copy,
+            product: product,
+            onSave:
+                (delta, reason, expiry) => repository.adjustStock(
+                  product.id,
+                  delta,
+                  reason,
+                  expiresAt: expiry,
+                ),
+          ),
+    );
+    if (saved == true && mounted) _refreshProducts(ref);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    final inventory = widget.inventory;
+    final categories = ref.watch(categoriesProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Heading(
+          title: copy(inventory ? 'Inventory' : 'Products'),
+          subtitle: copy(
+            inventory
+                ? 'Review availability and record stock changes.'
+                : 'Manage catalogue listings and categories.',
+          ),
+          actions: [
+            if (inventory)
+              OutlinedButton.icon(
+                onPressed: () => _refreshProducts(ref),
+                icon: const Icon(Icons.refresh),
+                label: Text(copy('Refresh stock')),
+              ),
+            if (!inventory) ...[
+              OutlinedButton.icon(
+                onPressed: () => _category(),
+                icon: const Icon(Icons.create_new_folder_outlined),
+                label: Text(copy('Add category')),
+              ),
+              FilledButton.icon(
+                onPressed:
+                    categories.valueOrNull?.isNotEmpty == true
+                        ? () => _product(categories.valueOrNull!)
+                        : null,
+                icon: const Icon(Icons.add),
+                label: Text(copy('Add product')),
+              ),
+            ],
+          ],
+        ),
+        if (!inventory)
+          _Read(
+            value: categories,
+            retry: () => ref.invalidate(categoriesProvider),
+            copy: copy,
+            builder:
+                (values) => _Panel(
+                  padding: EdgeInsets.zero,
+                  child: ExpansionTile(
+                    title: Text(copy('Categories')),
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            for (final category in values)
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.edit_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(category.name),
+                                onPressed: () => _category(category),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                onChanged:
+                    (value) =>
+                        setState(() => _query = value.trim().toLowerCase()),
+                decoration: InputDecoration(
+                  hintText: copy('Search products'),
+                  prefixIcon: const Icon(Icons.search),
+                ),
+              ),
+            ),
+            if (inventory) ...[
+              const SizedBox(width: 8),
+              FilterChip(
+                label: Text(copy('Low stock')),
+                selected: _onlyLow,
+                onSelected: (selected) => setState(() => _onlyLow = selected),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 14),
+        _Read(
+          value: ref.watch(adminProductsProvider),
+          retry: () => ref.invalidate(adminProductsProvider),
+          copy: copy,
+          builder: (products) {
+            final names = {
+              for (final category in categories.valueOrNull ?? <Category>[])
+                category.id: category.name,
+            };
+            final shown =
+                products.where((product) {
+                    final category = names[product.categoryId] ?? '';
+                    return (!_onlyLow ||
+                            (product.active &&
+                                product.stock <= product.lowStock)) &&
+                        '${product.name} ${product.brand} ${product.barcode} $category'
+                            .toLowerCase()
+                            .contains(_query);
+                  }).toList()
+                  ..sort(
+                    (a, b) =>
+                        a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+                  );
+            if (shown.isEmpty) {
+              return _Panel(child: _Empty(copy('No products match.')));
+            }
+            return _Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Column(
+                children: [
+                  for (
+                    var index = 0;
+                    index < math.min(shown.length, _visible);
+                    index++
+                  ) ...[
+                    if (index > 0)
+                      Divider(height: 1, color: _borderColor(context)),
+                    _ProductTile(
+                      product: shown[index],
+                      category: names[shown[index].categoryId] ?? '',
+                      inventory: inventory,
+                      copy: copy,
+                      edit:
+                          categories.valueOrNull?.isNotEmpty == true
+                              ? () => _product(
+                                categories.valueOrNull!,
+                                shown[index],
+                              )
+                              : null,
+                      adjust: () => _stock(shown[index]),
+                    ),
+                  ],
+                  if (shown.length > _visible)
+                    TextButton(
+                      onPressed: () => setState(() => _visible += 35),
+                      child: Text(copy('Show more')),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _ProductTile extends StatelessWidget {
+  const _ProductTile({
+    required this.product,
+    required this.category,
+    required this.inventory,
+    required this.copy,
+    required this.edit,
+    required this.adjust,
+  });
+
+  final Product product;
+  final String category;
+  final bool inventory;
+  final _Copy copy;
+  final VoidCallback? edit;
+  final VoidCallback adjust;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final isLow = product.active && product.stock <= product.lowStock;
+    final expiry =
+        product.expiresAt == null ? null : _dateLabel(product.expiresAt!);
+    final facts = [
+      if (category.isNotEmpty) category,
+      if (product.size.isNotEmpty) product.size,
+      if (!inventory) money(product.price),
+      if (inventory) '${copy('Stock')} ${product.stock}',
+      if (inventory && expiry != null) expiry,
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          _AdminImage(product.image),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product.name,
+                  style: text.titleSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  facts.join(' · '),
+                  style: text.bodySmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (isLow || !product.active)
+                  Text(
+                    copy(product.active ? 'Low stock' : 'Inactive'),
+                    style: text.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (!inventory)
+            IconButton(
+              tooltip: copy('Edit product'),
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: edit,
+            ),
+          IconButton(
+            tooltip: copy('Adjust stock'),
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: adjust,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminImage extends StatelessWidget {
+  const _AdminImage(this.image);
+  final String image;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: const Icon(Icons.bakery_dining_outlined, size: 22),
+    );
+    Widget onError(BuildContext context, Object error, StackTrace? stack) =>
+        fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox.square(
+        dimension: 47,
+        child: switch (image) {
+          _ when image.startsWith('assets/') => Image.asset(
+            image,
+            fit: BoxFit.cover,
+            errorBuilder: onError,
+          ),
+          _ when image.startsWith('https://') || image.startsWith('http://') =>
+            Image.network(image, fit: BoxFit.cover, errorBuilder: onError),
+          _ => fallback,
+        },
+      ),
+    );
+  }
+}
+
+class _AdminForm extends StatefulWidget {
+  const _AdminForm({
+    required this.copy,
+    required this.title,
+    required this.fields,
+    required this.onSave,
+  });
+
+  final _Copy copy;
+  final String title;
+  final List<Widget> fields;
+  final Future<void> Function() onSave;
+
+  @override
+  State<_AdminForm> createState() => _AdminFormState();
+}
+
+class _AdminFormState extends State<_AdminForm> {
+  final _form = GlobalKey<FormState>();
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save() async {
+    if (_saving || !_form.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave();
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AlertDialog(
+      title: Text(widget.title),
+      scrollable: true,
+      content: SizedBox(
+        width: 490,
+        child: Form(
+          key: _form,
+          child: IgnorePointer(
+            ignoring: _saving,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final field in widget.fields)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: field,
+                  ),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: Text(widget.copy('Cancel')),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child:
+              _saving
+                  ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : Text(widget.copy('Save')),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ProductEditor extends StatefulWidget {
+  const _ProductEditor({
+    required this.copy,
+    required this.categories,
+    required this.product,
+    required this.onSave,
+    required this.onUpload,
+  });
+
+  final _Copy copy;
+  final List<Category> categories;
+  final Product? product;
+  final Future<void> Function(Product) onSave;
+  final Future<String> Function(String, Uint8List) onUpload;
+
+  @override
+  State<_ProductEditor> createState() => _ProductEditorState();
+}
+
+class _ProductEditorState extends State<_ProductEditor> {
+  late final Map<String, TextEditingController> _fields;
+  late String _category;
+  late bool _vegetarian, _active, _featured;
+  bool _uploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final product = widget.product;
+    _fields = {
+      'Name': TextEditingController(text: product?.name),
+      'Brand': TextEditingController(text: product?.brand),
+      'Pack size': TextEditingController(text: product?.size),
+      'Description': TextEditingController(text: product?.description),
+      'Ingredients': TextEditingController(text: product?.ingredients),
+      'Allergens': TextEditingController(text: product?.allergens),
+      'Selling price (₹)': TextEditingController(
+        text: _amountText(product?.price),
+      ),
+      'MRP (₹)': TextEditingController(text: _amountText(product?.mrp)),
+      'Purchase cost (₹)': TextEditingController(
+        text: _amountText(product?.cost ?? 0),
+      ),
+      'Low-stock alert at': TextEditingController(
+        text: '${product?.lowStock ?? 5}',
+      ),
+      'Barcode': TextEditingController(text: product?.barcode),
+      'Image URL or asset path': TextEditingController(text: product?.image),
+    };
+    _category =
+        widget.categories.any((category) => category.id == product?.categoryId)
+            ? product!.categoryId
+            : widget.categories.first.id;
+    _vegetarian = product?.vegetarian ?? true;
+    _active = product?.active ?? true;
+    _featured = product?.featured ?? false;
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _fields.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _value(String label) => _fields[label]!.text.trim();
+
+  Future<void> _upload() async {
+    if (_uploading) return;
+    setState(() => _uploading = true);
+    await _perform(context, () async {
+      final selected = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      if (!mounted || selected == null) return;
+      final file = selected.files.single;
+      if (file.size > 5 * 1024 * 1024) {
+        throw const BakeryException('Choose an image smaller than 5 MB.');
+      }
+      final bytes = file.bytes;
+      if (bytes == null) {
+        throw const BakeryException('The selected image could not be read.');
+      }
+      final image = await widget.onUpload(file.name, bytes);
+      if (mounted) _fields['Image URL or asset path']!.text = image;
+    });
+    if (mounted) setState(() => _uploading = false);
+  }
+
+  Future<void> _save() async {
+    if (_uploading) {
+      throw const BakeryException('Wait for the image upload to finish.');
+    }
+    final existing = widget.product;
+    final price = _parsePaise(_value('Selling price (₹)'))!;
+    final mrp = _parsePaise(_value('MRP (₹)'))!;
+    if (mrp < price) {
+      throw BakeryException(
+        widget.copy('MRP must be at least the selling price.'),
+      );
+    }
+    await widget.onSave(
+      Product(
+        id: existing?.id ?? '',
+        name: _value('Name'),
+        categoryId: _category,
+        price: price,
+        mrp: mrp,
+        cost: _parsePaise(_value('Purchase cost (₹)'))!,
+        stock: existing?.stock ?? 0,
+        lowStock: int.parse(_value('Low-stock alert at')),
+        description: _value('Description'),
+        brand: _value('Brand'),
+        size: _value('Pack size'),
+        image: _value('Image URL or asset path'),
+        ingredients: _value('Ingredients'),
+        allergens: _value('Allergens'),
+        barcode: _value('Barcode'),
+        vegetarian: _vegetarian,
+        active: _active,
+        featured: _featured,
+        expiresAt: existing?.expiresAt,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    return _AdminForm(
+      copy: copy,
+      title: copy(widget.product == null ? 'Add product' : 'Edit product'),
+      onSave: _save,
+      fields: [
+        for (final label in ['Name', 'Brand', 'Pack size'])
+          _input(_fields[label]!, copy, label, required: label == 'Name'),
+        DropdownButtonFormField<String>(
+          initialValue: _category,
+          decoration: InputDecoration(labelText: copy('Category')),
+          isExpanded: true,
+          items: [
+            for (final category in widget.categories)
+              DropdownMenuItem(
+                value: category.id,
+                child: Text(category.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (value) => setState(() => _category = value!),
+        ),
+        for (final label in [
+          'Selling price (₹)',
+          'MRP (₹)',
+          'Purchase cost (₹)',
+        ])
+          _paiseInput(_fields[label]!, copy, label),
+        TextFormField(
+          controller: _fields['Low-stock alert at'],
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: copy('Low-stock alert at')),
+          validator: (value) {
+            final count = int.tryParse(value?.trim() ?? '');
+            return count == null || count < 0 || count > 1000000
+                ? copy('Enter a non-negative whole number.')
+                : null;
+          },
+        ),
+        _input(_fields['Barcode']!, copy, 'Barcode'),
+        for (final label in ['Description', 'Ingredients', 'Allergens'])
+          _input(_fields[label]!, copy, label, lines: 2),
+        _input(
+          _fields['Image URL or asset path']!,
+          copy,
+          'Image URL or asset path',
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _uploading ? null : _upload,
+            icon: const Icon(Icons.upload_outlined),
+            label: Text(copy('Upload image')),
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(copy('Vegetarian')),
+          value: _vegetarian,
+          onChanged: (value) => setState(() => _vegetarian = value),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(copy('Featured')),
+          value: _featured,
+          onChanged: (value) => setState(() => _featured = value),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(copy('Active')),
+          value: _active,
+          onChanged: (value) => setState(() => _active = value),
+        ),
+      ],
+    );
+  }
+}
+
+class _CategoryEditor extends StatefulWidget {
+  const _CategoryEditor({
+    required this.copy,
+    required this.category,
+    required this.onSave,
+  });
+
+  final _Copy copy;
+  final Category? category;
+  final Future<void> Function(Category) onSave;
+
+  @override
+  State<_CategoryEditor> createState() => _CategoryEditorState();
+}
+
+class _CategoryEditorState extends State<_CategoryEditor> {
+  late final _name = TextEditingController(text: widget.category?.name);
+  late final _image = TextEditingController(text: widget.category?.image);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _image.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _AdminForm(
+    copy: widget.copy,
+    title: widget.copy(
+      widget.category == null ? 'Add category' : 'Edit category',
+    ),
+    onSave:
+        () => widget.onSave(
+          Category(
+            widget.category?.id ?? '',
+            _name.text.trim(),
+            image: _image.text.trim(),
+          ),
+        ),
+    fields: [
+      _input(_name, widget.copy, 'Name', required: true),
+      _input(_image, widget.copy, 'Image URL or asset path'),
+    ],
+  );
+}
+
+class _StockEditor extends StatefulWidget {
+  const _StockEditor({
+    required this.copy,
+    required this.product,
+    required this.onSave,
+  });
+
+  final _Copy copy;
+  final Product product;
+  final Future<void> Function(int, String, DateTime?) onSave;
+
+  @override
+  State<_StockEditor> createState() => _StockEditorState();
+}
+
+class _StockEditorState extends State<_StockEditor> {
+  final _quantity = TextEditingController();
+  final _reason = TextEditingController();
+  DateTime? _expiry;
+
+  @override
+  void dispose() {
+    _quantity.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickExpiry() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _expiry ?? now,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 10),
+    );
+    if (selected != null && mounted) {
+      setState(
+        () =>
+            _expiry = DateTime.utc(selected.year, selected.month, selected.day),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    return _AdminForm(
+      copy: copy,
+      title: '${copy('Adjust stock')} · ${widget.product.name}',
+      onSave: () {
+        final delta = int.parse(_quantity.text.trim());
+        return widget.onSave(delta, _reason.text.trim(), _expiry);
+      },
+      fields: [
+        Text('${copy('Stock')}  ${widget.product.stock}'),
+        Text(
+          copy(
+            'Add stock with a positive quantity. Enter a negative quantity to remove stock.',
+          ),
+        ),
+        TextFormField(
+          controller: _quantity,
+          keyboardType: const TextInputType.numberWithOptions(signed: true),
+          decoration: InputDecoration(labelText: copy('Quantity change')),
+          validator: (value) {
+            final quantity = int.tryParse(value?.trim() ?? '');
+            return quantity == null || quantity == 0 || quantity.abs() > 1000000
+                ? copy('Enter a non-zero whole number.')
+                : null;
+          },
+        ),
+        _input(_reason, copy, 'Reason', required: true),
+        Wrap(
+          spacing: 6,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _pickExpiry,
+              icon: const Icon(Icons.event_outlined),
+              label: Text(
+                _expiry == null
+                    ? copy('Select expiry date')
+                    : _dateLabel(_expiry!),
+              ),
+            ),
+            if (_expiry != null)
+              IconButton(
+                tooltip: copy('Clear expiry date'),
+                onPressed: () => setState(() => _expiry = null),
+                icon: const Icon(Icons.close),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Zones extends ConsumerWidget {
+  const _Zones({required this.copy});
+  final _Copy copy;
+
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref, [
+    DeliveryZone? zone,
+  ]) async {
+    final repository = ref.read(repositoryProvider);
+    final saved = await _showAdminDialog<bool>(
+      context: context,
+      builder:
+          (_) =>
+              _ZoneEditor(copy: copy, zone: zone, onSave: repository.saveZone),
+    );
+    if (saved == true && context.mounted) {
+      ref.invalidate(zonesProvider);
+      ref.invalidate(adminZonesProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _Heading(
+        title: copy('Delivery zones'),
+        subtitle: copy(
+          'Configure where the shop delivers and what it charges.',
+        ),
+        actions: [
+          FilledButton.icon(
+            onPressed: () => _edit(context, ref),
+            icon: const Icon(Icons.add),
+            label: Text(copy('Add zone')),
+          ),
+        ],
+      ),
+      _Read(
+        value: ref.watch(adminZonesProvider),
+        retry: () => ref.invalidate(adminZonesProvider),
+        copy: copy,
+        builder:
+            (zones) =>
+                zones.isEmpty
+                    ? _Panel(
+                      child: _Empty(copy('No delivery zones configured.')),
+                    )
+                    : Column(
+                      children: [
+                        for (final zone in zones)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _Panel(
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.location_on_outlined),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          zone.name,
+                                          style:
+                                              Theme.of(
+                                                context,
+                                              ).textTheme.titleMedium,
+                                        ),
+                                        if (zone.areas.isNotEmpty)
+                                          Text(zone.areas),
+                                        Text(
+                                          '${copy('Minimum order (₹)')} ${money(zone.minimum)} · ${copy('Delivery fee (₹)')} ${money(zone.fee)}',
+                                        ),
+                                        Text(
+                                          [
+                                            copy(
+                                              zone.active
+                                                  ? 'Active'
+                                                  : 'Inactive',
+                                            ),
+                                            if (zone.preorderOnly)
+                                              copy('Preorder only'),
+                                          ].join(' · '),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: copy('Edit zone'),
+                                    onPressed: () => _edit(context, ref, zone),
+                                    icon: const Icon(Icons.edit_outlined),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+      ),
+    ],
+  );
+}
+
+class _ZoneEditor extends StatefulWidget {
+  const _ZoneEditor({
+    required this.copy,
+    required this.zone,
+    required this.onSave,
+  });
+  final _Copy copy;
+  final DeliveryZone? zone;
+  final Future<void> Function(DeliveryZone) onSave;
+
+  @override
+  State<_ZoneEditor> createState() => _ZoneEditorState();
+}
+
+class _ZoneEditorState extends State<_ZoneEditor> {
+  late final _name = TextEditingController(text: widget.zone?.name);
+  late final _areas = TextEditingController(text: widget.zone?.areas);
+  late final _minimum = TextEditingController(
+    text: _amountText(widget.zone?.minimum ?? 0),
+  );
+  late final _fee = TextEditingController(
+    text: _amountText(widget.zone?.fee ?? 0),
+  );
+  late bool _active = widget.zone?.active ?? true;
+  late bool _preorderOnly = widget.zone?.preorderOnly ?? false;
+
+  @override
+  void dispose() {
+    for (final field in [_name, _areas, _minimum, _fee]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    return _AdminForm(
+      copy: copy,
+      title: copy(widget.zone == null ? 'Add zone' : 'Edit zone'),
+      onSave:
+          () => widget.onSave(
+            DeliveryZone(
+              widget.zone?.id ?? '',
+              _name.text.trim(),
+              _parsePaise(_minimum.text)!,
+              _parsePaise(_fee.text)!,
+              areas: _areas.text.trim(),
+              active: _active,
+              preorderOnly: _preorderOnly,
+            ),
+          ),
+      fields: [
+        _input(_name, copy, 'Name', required: true),
+        _input(_areas, copy, 'Service areas', required: true, lines: 2),
+        _paiseInput(_minimum, copy, 'Minimum order (₹)'),
+        _paiseInput(_fee, copy, 'Delivery fee (₹)'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(copy('Active')),
+          value: _active,
+          onChanged: (value) => setState(() => _active = value),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(copy('Preorder only')),
+          value: _preorderOnly,
+          onChanged: (value) => setState(() => _preorderOnly = value),
+        ),
+      ],
+    );
+  }
+}
+
+String _amountText(int? paise) =>
+    paise == null
+        ? ''
+        : '${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}';
+
+int? _parsePaise(String value) {
+  final match = RegExp(r'^(\d{1,7})(?:\.(\d{1,2}))?$').firstMatch(value.trim());
+  if (match == null) return null;
+  return int.parse(match[1]!) * 100 +
+      int.parse((match[2] ?? '').padRight(2, '0'));
+}
+
+TextFormField _input(
+  TextEditingController controller,
+  _Copy copy,
+  String label, {
+  bool required = false,
+  int lines = 1,
+}) => TextFormField(
+  controller: controller,
+  maxLines: lines,
+  decoration: InputDecoration(labelText: copy(label)),
+  validator:
+      required
+          ? (value) => value?.trim().isEmpty != false ? copy('Required') : null
+          : null,
+);
+
+TextFormField _paiseInput(
+  TextEditingController controller,
+  _Copy copy,
+  String label,
+) => TextFormField(
+  controller: controller,
+  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+  decoration: InputDecoration(labelText: copy(label)),
+  validator:
+      (value) =>
+          _parsePaise(value ?? '') == null
+              ? copy('Enter a valid amount with up to two decimals.')
+              : null,
+);

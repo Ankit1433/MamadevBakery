@@ -1,0 +1,639 @@
+part of 'admin.dart';
+
+class _Counter extends ConsumerStatefulWidget {
+  const _Counter({required this.copy});
+  final _Copy copy;
+
+  @override
+  ConsumerState<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends ConsumerState<_Counter> {
+  final _items = <String, int>{};
+  String _query = '';
+  String _idempotencyKey = _requestId();
+  PaymentMethod _payment = PaymentMethod.cash;
+  CheckoutRequest? _confirmedRequest;
+  bool _busy = false;
+
+  void _change(Product product, int quantity) {
+    setState(() {
+      if (quantity == 0) {
+        _items.remove(product.id);
+      } else {
+        _items[product.id] = quantity;
+      }
+      _resetRequest();
+    });
+  }
+
+  void _resetRequest() {
+    _idempotencyKey = _requestId();
+    _confirmedRequest = null;
+  }
+
+  Future<void> _complete() async {
+    if (_busy || _items.isEmpty) return;
+    setState(() => _busy = true);
+    final repository = ref.read(repositoryProvider);
+    final request =
+        _confirmedRequest ??
+        CheckoutRequest(
+          items: Map.unmodifiable(_items),
+          fulfillment: Fulfillment.counter,
+          requestId: _idempotencyKey,
+          payment: _payment,
+        );
+    final copy = widget.copy;
+    try {
+      if (_confirmedRequest == null) {
+        final quote = await repository.quote(request);
+        if (!mounted) return;
+        final confirmed = await _showAdminDialog<bool>(
+          context: context,
+          builder:
+              (context) => AlertDialog(
+                title: Text(copy('Complete sale')),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _AmountRow(copy('Total'), quote.total, strong: true),
+                    Text('${copy('Payment method')}  ${copy(_payment.label)}'),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: Text(copy('Cancel')),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(copy('Record sale')),
+                  ),
+                ],
+              ),
+        );
+        if (confirmed != true || !mounted) return;
+        _confirmedRequest = request;
+      }
+      final order = await repository.placeOrder(request);
+      if (!mounted) return;
+      setState(() {
+        _items.clear();
+        _resetRequest();
+      });
+      _refreshProducts(ref);
+      await _showAdminDialog<void>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: Text(copy('Sale completed')),
+              content: Text(
+                '${_orderNumber(order.id)} · ${money(order.quote.total)}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      () => _perform(
+                        context,
+                        () => Clipboard.setData(
+                          ClipboardData(text: _orderSummary(order, copy)),
+                        ),
+                        success: copy('Order summary copied.'),
+                      ),
+                  child: Text(copy('Copy order summary')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(copy('Close')),
+                ),
+              ],
+            ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Heading(
+          title: copy('Counter billing'),
+          subtitle: copy(
+            'Record an in-store sale against the same inventory used online.',
+          ),
+        ),
+        _Read(
+          value: ref.watch(adminProductsProvider),
+          retry: () => ref.invalidate(adminProductsProvider),
+          copy: copy,
+          builder: (products) {
+            final saleProducts = products.where(
+              (product) => product.active && product.stock > 0,
+            );
+            final matches = saleProducts.where(
+              (product) => '${product.name} ${product.barcode}'
+                  .toLowerCase()
+                  .contains(_query),
+            );
+            final byId = {for (final product in products) product.id: product};
+            final invalid = _items.entries.any((entry) {
+              final product = byId[entry.key];
+              return product == null ||
+                  !product.active ||
+                  entry.value > product.stock;
+            });
+            return _TwoPanels(
+              left: _Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _PanelTitle(copy('Products')),
+                    const SizedBox(height: 12),
+                    TextField(
+                      enabled: !_busy,
+                      onChanged:
+                          (value) => setState(
+                            () => _query = value.toLowerCase().trim(),
+                          ),
+                      decoration: InputDecoration(
+                        hintText: copy('Search products'),
+                        prefixIcon: const Icon(Icons.search),
+                      ),
+                    ),
+                    if (matches.isEmpty)
+                      _Empty(copy('No products are available.')),
+                    for (final product in matches)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(product.name),
+                        subtitle: Text(
+                          '${money(product.price)} · ${product.stock} ${copy('Stock').toLowerCase()}',
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.add),
+                          tooltip: '${copy('Add to bill')} · ${product.name}',
+                          onPressed:
+                              _busy ||
+                                      (_items[product.id] ?? 0) >= product.stock
+                                  ? null
+                                  : () => _change(
+                                    product,
+                                    (_items[product.id] ?? 0) + 1,
+                                  ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              right: _Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _PanelTitle(copy('Current bill')),
+                    if (_items.isEmpty)
+                      _Empty(copy('No products added to the bill.'))
+                    else ...[
+                      for (final entry in _items.entries)
+                        _CounterLine(
+                          product: byId[entry.key],
+                          quantity: entry.value,
+                          copy: copy,
+                          onChange:
+                              _busy
+                                  ? null
+                                  : (quantity) {
+                                    final product = byId[entry.key];
+                                    if (product != null) {
+                                      _change(product, quantity);
+                                    } else {
+                                      setState(() {
+                                        _items.remove(entry.key);
+                                        _resetRequest();
+                                      });
+                                    }
+                                  },
+                        ),
+                      const Divider(height: 20),
+                      _AmountRow(
+                        copy('Total'),
+                        _items.entries.fold(
+                          0,
+                          (total, entry) =>
+                              total +
+                              (byId[entry.key]?.price ?? 0) * entry.value,
+                        ),
+                        strong: true,
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<PaymentMethod>(
+                      initialValue: _payment,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: copy('Payment method'),
+                      ),
+                      items: [
+                        for (final method in PaymentMethod.values)
+                          DropdownMenuItem(
+                            value: method,
+                            child: Text(copy(method.label)),
+                          ),
+                      ],
+                      onChanged:
+                          _busy
+                              ? null
+                              : (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    _payment = value;
+                                    _resetRequest();
+                                  });
+                                }
+                              },
+                    ),
+                    const SizedBox(height: 12),
+                    if (invalid)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          copy('Update the bill to match available stock.'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    FilledButton(
+                      onPressed:
+                          _busy ||
+                                  _items.isEmpty ||
+                                  (invalid && _confirmedRequest == null)
+                              ? null
+                              : _complete,
+                      child:
+                          _busy
+                              ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                              : Text(copy('Complete sale')),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _CounterLine extends StatelessWidget {
+  const _CounterLine({
+    required this.product,
+    required this.quantity,
+    required this.copy,
+    required this.onChange,
+  });
+  final Product? product;
+  final int quantity;
+  final _Copy copy;
+  final ValueChanged<int>? onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = product;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _AmountRow(
+          item?.name ?? copy('Product unavailable'),
+          (item?.price ?? 0) * quantity,
+        ),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            IconButton(
+              tooltip: copy(
+                quantity == 1 || item == null ? 'Remove' : 'Decrease quantity',
+              ),
+              onPressed:
+                  onChange == null ? null : () => onChange!(quantity - 1),
+              icon: Icon(
+                quantity == 1 || item == null
+                    ? Icons.delete_outline
+                    : Icons.remove,
+              ),
+            ),
+            Text('$quantity'),
+            IconButton(
+              tooltip: copy('Increase quantity'),
+              onPressed:
+                  onChange != null &&
+                          item != null &&
+                          item.active &&
+                          quantity < item.stock
+                      ? () => onChange!(quantity + 1)
+                      : null,
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SalesTotals {
+  _SalesTotals(Iterable<BakeryOrder> sales) {
+    for (final order in sales) {
+      revenue += order.quote.total;
+      delivery += order.quote.delivery;
+      grossProfit += order.quote.subtotal - order.quote.discount;
+      for (final line in order.lines) {
+        grossProfit -= line.unitCost * line.quantity;
+      }
+      if (order.fulfillment == Fulfillment.counter) {
+        counter += order.quote.total;
+      } else {
+        online += order.quote.total;
+      }
+      count++;
+    }
+  }
+
+  int revenue = 0;
+  int delivery = 0;
+  int grossProfit = 0;
+  int counter = 0;
+  int online = 0;
+  int count = 0;
+
+  int get average => count == 0 ? 0 : (revenue + count ~/ 2) ~/ count;
+}
+
+class _ProductSales {
+  _ProductSales(this.name);
+  final String name;
+  int quantity = 0;
+  int revenue = 0;
+  int margin = 0;
+
+  static Iterable<_ProductSales> from(Iterable<BakeryOrder> sales) {
+    final products = <String, _ProductSales>{};
+    for (final order in sales) {
+      for (final line in order.lines) {
+        final product = products.putIfAbsent(
+          line.productId,
+          () => _ProductSales(line.name),
+        );
+        product.quantity += line.quantity;
+        product.revenue += line.total;
+        product.margin += line.total - line.quantity * line.unitCost;
+      }
+    }
+    return products.values;
+  }
+}
+
+DateTime _completedAt(BakeryOrder order) =>
+    order.history
+        .where((event) => event.status == OrderStatus.delivered)
+        .lastOrNull
+        ?.at ??
+    order.createdAt;
+
+enum _SalesWindow {
+  today('Today', 1),
+  week('Last 7 days', 7),
+  month('Last 30 days', 30);
+
+  const _SalesWindow(this.label, this.days);
+  final String label;
+  final int days;
+}
+
+class _Reports extends ConsumerStatefulWidget {
+  const _Reports({required this.copy});
+  final _Copy copy;
+
+  @override
+  ConsumerState<_Reports> createState() => _ReportsState();
+}
+
+class _ReportsState extends ConsumerState<_Reports> {
+  _SalesWindow _window = _SalesWindow.week;
+  bool _exporting = false;
+
+  Future<void> _export(List<BakeryOrder> orders) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    final copy = widget.copy;
+    try {
+      final rows = [
+        [
+          'order_id',
+          'completed_at_ist',
+          'channel',
+          'payment_method',
+          'paid',
+          'subtotal_paise',
+          'discount_paise',
+          'delivery_fee_paise',
+          'revenue_paise',
+          'gross_profit_paise',
+        ],
+        for (final order in orders)
+          [
+            order.id,
+            _dateTimeLabel(_completedAt(order)),
+            order.fulfillment.name,
+            order.payment.name,
+            order.paid,
+            order.quote.subtotal,
+            order.quote.discount,
+            order.quote.delivery,
+            order.quote.total,
+            _SalesTotals([order]).grossProfit,
+          ],
+      ];
+      final csv = rows.map((row) => row.map(_csvCell).join(',')).join('\r\n');
+      final saved = await FilePicker.platform.saveFile(
+        dialogTitle: copy('Export CSV'),
+        fileName: 'bakery-sales-${_window.name}.csv',
+        type: FileType.custom,
+        allowedExtensions: const ['csv'],
+        bytes: Uint8List.fromList(utf8.encode('$csv\r\n')),
+      );
+      if (mounted && saved != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(copy('CSV exported.'))));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    final today = _storeDay(DateTime.now());
+    final start = today.subtract(Duration(days: _window.days - 1));
+    return _Read(
+      value: ref.watch(adminOrdersProvider),
+      retry: () => ref.invalidate(adminOrdersProvider),
+      copy: copy,
+      builder: (orders) {
+        final sales =
+            orders.where((order) {
+                final date = _storeDay(_completedAt(order));
+                return _isSale(order) &&
+                    !date.isBefore(start) &&
+                    !date.isAfter(today);
+              }).toList()
+              ..sort((a, b) => _completedAt(b).compareTo(_completedAt(a)));
+        final summary = _SalesTotals(sales);
+        final products =
+            _ProductSales.from(sales).toList()
+              ..sort((a, b) => b.revenue.compareTo(a.revenue));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Heading(
+              title: copy('Reports'),
+              subtitle: copy(
+                'Completed sales use the bakery’s local time in Surat.',
+              ),
+              actions: [
+                OutlinedButton.icon(
+                  onPressed:
+                      _exporting || sales.isEmpty ? null : () => _export(sales),
+                  icon: const Icon(Icons.download_outlined),
+                  label: Text(copy('Export CSV')),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final window in _SalesWindow.values)
+                  ChoiceChip(
+                    label: Text(copy(window.label)),
+                    selected: _window == window,
+                    onSelected: (_) => setState(() => _window = window),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _MetricGrid(
+              values: [
+                (
+                  copy('Revenue'),
+                  money(summary.revenue),
+                  Icons.currency_rupee,
+                  const Color(0xFFF9DCCA),
+                ),
+                (
+                  copy('Estimated gross profit'),
+                  money(summary.grossProfit),
+                  Icons.trending_up,
+                  const Color(0xFFE8DFF0),
+                ),
+                (
+                  copy('Sales'),
+                  '${summary.count}',
+                  Icons.receipt_long,
+                  const Color(0xFFF3E4CB),
+                ),
+                (
+                  copy('Average order value'),
+                  money(summary.average),
+                  Icons.assessment_outlined,
+                  const Color(0xFFF7E0BC),
+                ),
+                (
+                  copy('Delivery fees collected'),
+                  money(summary.delivery),
+                  Icons.local_shipping_outlined,
+                  const Color(0xFFDDE9D9),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _AmountRow(copy('Online sales'), summary.online),
+                  _AmountRow(copy('Counter sales'), summary.counter),
+                  const SizedBox(height: 6),
+                  Text(
+                    copy(
+                      'Gross profit deducts product costs and discounts. Delivery expenses are tracked separately when available.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _PanelTitle(copy('Product sales')),
+                  Text(
+                    copy(
+                      'Product figures use item prices before order discounts.',
+                    ),
+                  ),
+                  if (products.isEmpty)
+                    _Empty(copy('No completed sales in this period.')),
+                  for (final product in products)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(product.name),
+                      subtitle: Text(
+                        '${copy('Units')} ${product.quantity} · ${copy('Estimated margin')} ${money(product.margin)}',
+                      ),
+                      trailing: Text(money(product.revenue)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+String _csvCell(Object value) {
+  var text = value.toString();
+  if (value is String && RegExp(r'^[=+\-@\t\r]').hasMatch(text)) {
+    text = "'$text";
+  }
+  return '"${text.replaceAll('"', '""')}"';
+}
