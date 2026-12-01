@@ -1,0 +1,5 @@
+# Copy to android/key.properties. Keep the real keystore and passwords private.
+storeFile=/absolute/path/to/upload-keystore.jks
+storePassword=
+keyAlias=upload
+keyPassword=
