@@ -115,16 +115,121 @@ class DemoBakeryRepository implements BakeryRepository {
 
   @override
   Future<List<Product>> products({bool includeInactive = false}) async {
-    final showInactive = includeInactive && currentUser?.isAdmin == true;
-    return _rows(
-      _state,
-      'products',
-    ).where((row) => showInactive || row['active'] == true).map((row) {
-      if (currentUser?.isAdmin != true) row['cost'] = 0;
-      final expiry = DateTime.tryParse(row['expires_at'] as String? ?? '');
-      if (expiry != null && !expiry.isAfter(DateTime.now())) row['stock'] = 0;
-      return readProduct(row);
-    }).toList();
+    final admin = currentUser?.isAdmin == true;
+    final showInactive = includeInactive && admin;
+    final now = DateTime.now();
+    return _rows(_state, 'products')
+        .where((row) => showInactive || row['active'] == true)
+        .map((row) => _product(row, now, admin: admin))
+        .toList();
+  }
+
+  Product _product(
+    Map<String, dynamic> row,
+    DateTime now, {
+    required bool admin,
+  }) {
+    var stock = 0;
+    DateTime? earliest;
+    for (final batch in _batches(row)) {
+      final quantity = batch['quantity'] as int;
+      if (quantity == 0) continue;
+      final expiry = _expiry(batch);
+      final sellable = expiry == null || expiry.isAfter(now);
+      if (sellable) stock += quantity;
+      if (expiry != null &&
+          (sellable || admin) &&
+          (earliest == null || expiry.isBefore(earliest))) {
+        earliest = expiry;
+      }
+    }
+    return readProduct({
+      ...row,
+      'stock': stock,
+      'expires_at': earliest?.toIso8601String(),
+      if (!admin) 'cost': 0,
+    });
+  }
+
+  List<Map<String, dynamic>> _batches(Map<String, dynamic> product) {
+    final saved = product['batches'];
+    if (saved != null) return readList(saved, (batch) => batch);
+    return [
+      {
+        'id': product['id'],
+        'quantity': product['stock'] as int? ?? 0,
+        'expires_at': product['expires_at'],
+      },
+    ];
+  }
+
+  DateTime? _expiry(Map<String, dynamic> batch) =>
+      DateTime.tryParse(batch['expires_at'] as String? ?? '');
+
+  void _recordMovement(
+    Map<String, dynamic> state,
+    Map<String, dynamic> product,
+    Map<String, dynamic> batch,
+    int delta,
+    String kind,
+    String reason, {
+    String? orderId,
+  }) {
+    final movements = (state['movements'] ??= <Map<String, dynamic>>[]) as List;
+    movements.add({
+      'product_id': product['id'],
+      'batch_id': batch['id'],
+      'delta': delta,
+      'kind': kind,
+      'reason': reason,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'expires_at': batch['expires_at'],
+      'order_id': orderId,
+    });
+  }
+
+  void _consume(
+    Map<String, dynamic> state,
+    Map<String, dynamic> product,
+    int quantity,
+    String reason, {
+    DateTime? expiry,
+    String? orderId,
+  }) {
+    final batches = _batches(product);
+    final now = DateTime.now();
+    final eligible =
+        batches.where((batch) {
+          final expiresAt = _expiry(batch);
+          return (batch['quantity'] as int) > 0 &&
+              (expiry == null
+                  ? (expiresAt == null || expiresAt.isAfter(now))
+                  : expiresAt?.isAtSameMomentAs(expiry) == true);
+        }).toList()..sort(
+          (a, b) => (_expiry(a)?.millisecondsSinceEpoch ?? (1 << 52)).compareTo(
+            _expiry(b)?.millisecondsSinceEpoch ?? (1 << 52),
+          ),
+        );
+    var remaining = quantity;
+    for (final batch in eligible) {
+      final take = min(remaining, batch['quantity'] as int);
+      batch['quantity'] = (batch['quantity'] as int) - take;
+      _recordMovement(
+        state,
+        product,
+        batch,
+        -take,
+        orderId == null ? 'adjustment' : 'sale',
+        reason,
+        orderId: orderId,
+      );
+      remaining -= take;
+      if (remaining == 0) break;
+    }
+    if (remaining != 0) {
+      throw BakeryException('Insufficient stock for ${product['name']}.');
+    }
+    product['batches'] = batches;
   }
 
   @override
@@ -184,11 +289,10 @@ class DemoBakeryRepository implements BakeryRepository {
   @override
   Future<void> deleteAddress(String id) => _write((state) {
     final user = _requireUser();
-    state['addresses'] =
-        _rows(
-          state,
-          'addresses',
-        ).where((row) => row['id'] != id || row['user_id'] != user.id).toList();
+    state['addresses'] = _rows(
+      state,
+      'addresses',
+    ).where((row) => row['id'] != id || row['user_id'] != user.id).toList();
   });
 
   @override
@@ -221,8 +325,10 @@ class DemoBakeryRepository implements BakeryRepository {
       );
     }
 
+    final now = DateTime.now();
     final products = {
-      for (final row in _rows(state, 'products')) row['id']: readProduct(row),
+      for (final row in _rows(state, 'products'))
+        row['id']: _product(row, now, admin: true),
     };
     final lines = <OrderLine>[];
     for (final entry in request.items.entries) {
@@ -235,9 +341,7 @@ class DemoBakeryRepository implements BakeryRepository {
           'An item in your cart is no longer available.',
         );
       }
-      if (product.stock < entry.value ||
-          (product.expiresAt != null &&
-              !product.expiresAt!.isAfter(DateTime.now()))) {
+      if (product.stock < entry.value) {
         throw BakeryException('There is not enough stock of ${product.name}.');
       }
       lines.add(
@@ -263,12 +367,9 @@ class DemoBakeryRepository implements BakeryRepository {
     if (address.id.isNotEmpty) {
       final addressId = address.id;
       final user = _requireUser();
-      final saved =
-          _rows(state, 'addresses')
-              .where(
-                (row) => row['id'] == addressId && row['user_id'] == user.id,
-              )
-              .firstOrNull;
+      final saved = _rows(state, 'addresses')
+          .where((row) => row['id'] == addressId && row['user_id'] == user.id)
+          .firstOrNull;
       if (saved == null) {
         throw const BakeryException('Your saved address is unavailable.');
       }
@@ -324,13 +425,11 @@ class DemoBakeryRepository implements BakeryRepository {
       'slot': request.slot.trim(),
       'coupon': request.coupon.trim().toUpperCase(),
     });
-    final existing =
-        orders
-            .where(
-              (row) =>
-                  row['user_id'] == user.id && row['request_id'] == requestId,
-            )
-            .firstOrNull;
+    final existing = orders
+        .where(
+          (row) => row['user_id'] == user.id && row['request_id'] == requestId,
+        )
+        .firstOrNull;
     if (existing != null) {
       if (existing['request_payload'] != payload) {
         throw const BakeryException(
@@ -340,10 +439,11 @@ class DemoBakeryRepository implements BakeryRepository {
       return _visibleOrder(existing);
     }
     final (:quote, :lines, :address) = _check(state, request);
+    final orderId = _id();
     final products = _rows(state, 'products');
     for (final line in lines) {
       final product = products.firstWhere((row) => row['id'] == line.productId);
-      product['stock'] = (product['stock'] as int) - line.quantity;
+      _consume(state, product, line.quantity, 'Order placed', orderId: orderId);
     }
     state['products'] = products;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -352,7 +452,7 @@ class DemoBakeryRepository implements BakeryRepository {
       counter ? OrderStatus.delivered : OrderStatus.placed,
     );
     final order = <String, dynamic>{
-      'id': _id(),
+      'id': orderId,
       'created_at': now,
       'user_id': user.id,
       'request_id': requestId,
@@ -435,7 +535,10 @@ class DemoBakeryRepository implements BakeryRepository {
   Future<void> saveProduct(Product product) => _write((state) {
     _requireAdmin();
     if (product.name.trim().isEmpty ||
-        product.price < 0 ||
+        product.price <= 0 ||
+        product.mrp > 100000000 ||
+        product.cost > 100000000 ||
+        product.lowStock > 999999 ||
         product.mrp < product.price ||
         product.cost < 0 ||
         product.lowStock < 0 ||
@@ -445,10 +548,9 @@ class DemoBakeryRepository implements BakeryRepository {
         ).any((row) => row['id'] == product.categoryId)) {
       throw const BakeryException('Enter a name, category and valid prices.');
     }
-    final row =
-        writeProduct(product)
-          ..remove('stock')
-          ..remove('expires_at');
+    final row = writeProduct(product)
+      ..remove('stock')
+      ..remove('expires_at');
     if (product.id.isEmpty) row['stock'] = 0;
     _upsert(state, 'products', row);
   });
@@ -463,6 +565,16 @@ class DemoBakeryRepository implements BakeryRepository {
   });
 
   @override
+  Future<List<InventoryMovement>> inventoryMovements(String productId) async {
+    _requireAdmin();
+    return _rows(_state, 'movements').reversed
+        .where((row) => row['product_id'] == productId)
+        .take(100)
+        .map(readInventoryMovement)
+        .toList();
+  }
+
+  @override
   Future<void> adjustStock(
     String productId,
     int delta,
@@ -472,16 +584,25 @@ class DemoBakeryRepository implements BakeryRepository {
     _requireAdmin();
     final rows = _rows(state, 'products');
     final row = rows.where((row) => row['id'] == productId).firstOrNull;
-    if (row == null || delta == 0 || reason.trim().isEmpty) {
+    if (row == null ||
+        delta == 0 ||
+        delta.abs() > 1000000 ||
+        reason.trim().isEmpty ||
+        reason.trim().length > 200) {
       throw const BakeryException(
         'Select a product and enter a quantity and reason.',
       );
     }
-    final stock = (row['stock'] as int) + delta;
-    if (stock < 0) throw const BakeryException('Stock cannot go below zero.');
-    row['stock'] = stock;
-    if (expiresAt != null) {
-      row['expires_at'] = expiresAt.toUtc().toIso8601String();
+    if (delta > 0) {
+      final batch = {
+        'id': _id(),
+        'quantity': delta,
+        'expires_at': expiresAt?.toUtc().toIso8601String(),
+      };
+      row['batches'] = [..._batches(row), batch];
+      _recordMovement(state, row, batch, delta, 'adjustment', reason.trim());
+    } else {
+      _consume(state, row, -delta, reason.trim(), expiry: expiresAt);
     }
     state['products'] = rows;
   });
@@ -529,14 +650,7 @@ class DemoBakeryRepository implements BakeryRepository {
           throw const BakeryException('This order cannot move to that status.');
         }
         if (status == OrderStatus.cancelled) {
-          final products = _rows(state, 'products');
-          for (final line in order.lines) {
-            final product = products.firstWhere(
-              (row) => row['id'] == line.productId,
-            );
-            product['stock'] = (product['stock'] as int) + line.quantity;
-          }
-          state['products'] = products;
+          _restoreStock(state, order);
         }
         final value = enumValue(status);
         row['status'] = value;
@@ -546,6 +660,55 @@ class DemoBakeryRepository implements BakeryRepository {
           'at': DateTime.now().toUtc().toIso8601String(),
         });
       });
+
+  void _restoreStock(Map<String, dynamic> state, BakeryOrder order) {
+    final products = _rows(state, 'products');
+    final sales = _rows(state, 'movements')
+        .where(
+          (movement) =>
+              movement['order_id'] == order.id && movement['kind'] == 'sale',
+        )
+        .toList();
+    for (final line in order.lines) {
+      final product = products.firstWhere((row) => row['id'] == line.productId);
+      final batches = _batches(product);
+      final allocations = sales.where(
+        (sale) => sale['product_id'] == line.productId,
+      );
+      if (allocations.isEmpty) {
+        // Orders saved by the initial demo used one undivided stock balance.
+        final original = batches.first;
+        original['quantity'] = (original['quantity'] as int) + line.quantity;
+        _recordMovement(
+          state,
+          product,
+          original,
+          line.quantity,
+          'restore',
+          'Cancelled order',
+          orderId: order.id,
+        );
+      }
+      for (final sale in allocations) {
+        final batch = batches.firstWhere(
+          (row) => row['id'] == sale['batch_id'],
+        );
+        final quantity = -(sale['delta'] as int);
+        batch['quantity'] = (batch['quantity'] as int) + quantity;
+        _recordMovement(
+          state,
+          product,
+          batch,
+          quantity,
+          'restore',
+          'Cancelled order',
+          orderId: order.id,
+        );
+      }
+      product['batches'] = batches;
+    }
+    state['products'] = products;
+  }
 
   @override
   Future<void> markPaid(String id) => _editOrder(id, (_, row) {
@@ -607,20 +770,18 @@ bool _validAddress(Address address) {
 }
 
 int _localityMatch(String line, String areas) {
-  String normalize(String value) =>
-      value
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
-          .trim();
+  String normalize(String value) => value
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .trim();
   final address = ' ${normalize(line)} ';
   return areas
       .split(',')
       .map(normalize)
       .fold<int>(
         0,
-        (longest, area) =>
-            area.isNotEmpty && address.contains(' $area ')
-                ? max(longest, area.length)
-                : longest,
+        (longest, area) => area.length >= 3 && address.contains(' $area ')
+            ? max(longest, area.length)
+            : longest,
       );
 }

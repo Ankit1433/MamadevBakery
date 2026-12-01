@@ -187,26 +187,28 @@ class BakeryOrder {
   final bool paid;
 }
 
-List<OrderStatus> nextOrderStatuses(BakeryOrder order) => switch (order
-    .status) {
-  OrderStatus.placed || OrderStatus.awaitingConfirmation => [
-    OrderStatus.confirmed,
-    OrderStatus.cancelled,
-  ],
-  OrderStatus.confirmed => [OrderStatus.preparing, OrderStatus.cancelled],
-  OrderStatus.preparing => [OrderStatus.packed, OrderStatus.cancelled],
-  OrderStatus.packed => [
-    order.fulfillment == Fulfillment.pickup
-        ? OrderStatus.readyForPickup
-        : OrderStatus.outForDelivery,
-    OrderStatus.cancelled,
-  ],
-  OrderStatus.readyForPickup ||
-  OrderStatus.outForDelivery => [OrderStatus.delivered, OrderStatus.cancelled],
-  OrderStatus.delivered ||
-  OrderStatus.cancelled => order.paid ? [OrderStatus.refunded] : [],
-  OrderStatus.refunded => [],
-};
+List<OrderStatus> nextOrderStatuses(BakeryOrder order) =>
+    switch (order.status) {
+      OrderStatus.placed || OrderStatus.awaitingConfirmation => [
+        OrderStatus.confirmed,
+        OrderStatus.cancelled,
+      ],
+      OrderStatus.confirmed => [OrderStatus.preparing, OrderStatus.cancelled],
+      OrderStatus.preparing => [OrderStatus.packed, OrderStatus.cancelled],
+      OrderStatus.packed => [
+        order.fulfillment == Fulfillment.pickup
+            ? OrderStatus.readyForPickup
+            : OrderStatus.outForDelivery,
+        OrderStatus.cancelled,
+      ],
+      OrderStatus.readyForPickup || OrderStatus.outForDelivery => [
+        OrderStatus.delivered,
+        OrderStatus.cancelled,
+      ],
+      OrderStatus.delivered ||
+      OrderStatus.cancelled => order.paid ? [OrderStatus.refunded] : [],
+      OrderStatus.refunded => [],
+    };
 
 class BakeryException implements Exception {
   const BakeryException(this.message);

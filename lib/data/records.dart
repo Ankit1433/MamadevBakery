@@ -71,6 +71,16 @@ Map<String, dynamic> writeProduct(Product product) => {
   'expires_at': product.expiresAt?.toUtc().toIso8601String(),
 };
 
+InventoryMovement readInventoryMovement(Map<String, dynamic> row) =>
+    InventoryMovement(
+      delta: _int(row, 'delta'),
+      kind: _text(row, 'kind'),
+      reason: _text(row, 'reason'),
+      createdAt: DateTime.parse(_text(row, 'created_at')),
+      expiresAt: DateTime.tryParse(_text(row, 'expires_at')),
+      orderId: _text(row, 'order_id'),
+    );
+
 DeliveryZone readZone(Map<String, dynamic> row) => DeliveryZone(
   _text(row, 'id'),
   _text(row, 'name'),

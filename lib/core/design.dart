@@ -14,14 +14,15 @@ abstract final class BakeryColors {
 
 ThemeData bakeryTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final colors = ColorScheme.fromSeed(
-    seedColor: BakeryColors.orange,
-    brightness: brightness,
-  ).copyWith(
-    primary: dark ? const Color(0xFFFFB49A) : BakeryColors.orangeDark,
-    surface: dark ? const Color(0xFF231A17) : BakeryColors.cream,
-    onSurface: dark ? const Color(0xFFF7E8DF) : BakeryColors.chocolate,
-  );
+  final colors =
+      ColorScheme.fromSeed(
+        seedColor: BakeryColors.orange,
+        brightness: brightness,
+      ).copyWith(
+        primary: dark ? const Color(0xFFFFB49A) : BakeryColors.orangeDark,
+        surface: dark ? const Color(0xFF231A17) : BakeryColors.cream,
+        onSurface: dark ? const Color(0xFFF7E8DF) : BakeryColors.chocolate,
+      );
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'Roboto',

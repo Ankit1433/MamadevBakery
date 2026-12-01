@@ -171,6 +171,13 @@ class SupabaseBakeryRepository implements BakeryRepository {
       _rpc('save_category', {'p_category': writeCategory(category)});
 
   @override
+  Future<List<InventoryMovement>> inventoryMovements(String productId) async =>
+      readList(
+        await _rpc('list_inventory_movements', {'p_product_id': productId}),
+        readInventoryMovement,
+      );
+
+  @override
   Future<void> adjustStock(
     String productId,
     int delta,
@@ -196,11 +203,10 @@ class SupabaseBakeryRepository implements BakeryRepository {
       _ => throw const BakeryException('Choose a JPG, PNG or WebP image.'),
     };
     final random = Random.secure();
-    final key =
-        List.generate(
-          16,
-          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-        ).join();
+    final key = List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
     final path = 'catalogue/$key.$extension';
     final bucket = _client.storage.from('product-images');
     await bucket.uploadBinary(
