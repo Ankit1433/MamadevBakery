@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -12,6 +13,7 @@ class SupabaseBakeryRepository implements BakeryRepository {
 
   final SupabaseClient _client;
   BakeryUser? _user;
+  int _orderSubscription = 0;
 
   @override
   bool get isDemo => false;
@@ -173,11 +175,57 @@ class SupabaseBakeryRepository implements BakeryRepository {
 
   @override
   Stream<List<BakeryOrder>> watchOrders({bool all = false}) {
-    final orders = _client.from('orders').stream(primaryKey: ['id']);
     final user = currentUser;
     if (user == null) return Stream.value([]);
-    final visible = all ? orders : orders.eq('user_id', user.id);
-    return visible.asyncMap(
+
+    final refreshes = StreamController<void>();
+    late final RealtimeChannel channel;
+    Timer? fallback;
+    var active = true;
+
+    void refresh() {
+      if (active) refreshes.add(null);
+    }
+
+    refreshes.onListen = () {
+      channel = _client.channel('bakery-orders-${_orderSubscription++}');
+      channel
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'orders',
+            filter: all
+                ? null
+                : PostgresChangeFilter(
+                    type: PostgresChangeFilterType.eq,
+                    column: 'user_id',
+                    value: user.id,
+                  ),
+            callback: (_) => refresh(),
+          )
+          .subscribe((status, _) {
+            if (!active) return;
+            if (status == RealtimeSubscribeStatus.subscribed) {
+              fallback?.cancel();
+              fallback = null;
+              refresh();
+            } else {
+              // Keep order tracking available when a network blocks WebSockets.
+              fallback ??= Timer.periodic(
+                const Duration(seconds: 30),
+                (_) => refresh(),
+              );
+            }
+          });
+      refresh();
+    };
+    refreshes.onCancel = () async {
+      active = false;
+      fallback?.cancel();
+      unawaited(refreshes.close());
+      await _client.removeChannel(channel);
+    };
+    return refreshes.stream.asyncMap(
       (_) async =>
           readList(await _rpc('list_orders', {'p_all': all}), readOrder),
     );
