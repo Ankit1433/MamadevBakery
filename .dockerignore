@@ -1,0 +1,17 @@
+*
+!Dockerfile
+!pubspec.yaml
+!pubspec.lock
+!lib/
+!lib/**
+!assets/
+!assets/**
+!web/
+!web/**
+!deploy/
+!deploy/build-web.dart
+!deploy/default.conf
+!build/
+build/*
+!build/web/
+!build/web/**

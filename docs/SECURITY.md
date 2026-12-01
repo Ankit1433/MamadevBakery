@@ -1,0 +1,17 @@
+# Security review
+
+The database checks ownership and staff membership behind the admin route. Auth account metadata supplies the display name. Admin status comes from the protected `roles` table. Use an individual account for each staff member and revoke the role when the person no longer needs access. Staff should complete email confirmation before receiving the role. [Backend setup](../supabase/README.md)
+
+## Access and data
+
+- The Flutter runtime accepts a Supabase publishable key or legacy anon token and validates the URL. A connected release can require the backend so it cannot fall back to local demo accounts. Service-role and secret keys belong in Edge or deployment secrets.
+- RLS scopes shopper data to its owner. Order, stock, refund, settings and role mutations use controlled database routines. Tests audit RLS, fixed function search paths, supplier-cost visibility and the absence of client writes to privileged tables.
+- Product photography is publicly readable. Use public product content in that bucket. Keep customer images, addresses, exported reports and backups within an authorized store workflow.
+- Card and UPI details are collected by the hosted Razorpay checkout. The server verifies signatures and authoritative payment details, matches paise and currency, and records repeat events idempotently. Keep gateway reconciliation and webhook keys in separate secret settings. Confirm gateway mode and merchant identity in staging before enabling live payments.
+- Ask for notification permission after the shopper chooses push notifications. Use opt-in for marketing and honor unsubscribe. The FCM service account belongs to the worker and push contents should avoid sensitive order or address data.
+
+## Release checks
+
+The verification suite includes defensive tests for staff role assignment, private records, direct client writes, server-side prices, inventory concurrency, idempotency and recovery. Run the gateway and worker tests with controlled fixtures, then exercise configured staging services before handling real cash, payments or notification credentials. [QA guide](QA.md)
+
+Publish the storefront over HTTPS. The Web container is read-only with an unprivileged service user and only its reverse proxy needs a public listener. Store signing keys, backup connections and service secrets outside the application build. Review staff access and server logs on the operator's schedule. [Deployment](DEPLOYMENT.md)

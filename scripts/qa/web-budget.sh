@@ -19,7 +19,17 @@ check_bytes() {
 }
 
 # Track first-party payload separately from the Flutter renderer and fonts.
-check_bytes 'Compressed Dart bundle' "$(gzip -cn "$script" | wc -c)" 1048576
+check_bytes 'Compressed initial Dart bundle' "$(gzip -cn "$script" | wc -c)" 1048576
+
+shopt -s nullglob
+deferred_bytes=0
+deferred_parts=("$build"/main.dart.js_*.part.js)
+for part in "${deferred_parts[@]}"; do
+  size=$(gzip -cn "$part" | wc -c)
+  printf 'Compressed deferred %s %s bytes\n' "${part##*/}" "$size"
+  deferred_bytes=$((deferred_bytes + size))
+done
+printf 'Deferred Dart parts %s, %s compressed bytes total\n' "${#deferred_parts[@]}" "$deferred_bytes"
 
 total=0
 count=0

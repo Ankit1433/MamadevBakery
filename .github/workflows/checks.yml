@@ -1,0 +1,84 @@
+name: Bakery checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bakery-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter:
+    name: Flutter, browser, and Web runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: '3.41.6'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub --reporter expanded
+      - name: Build and check the demo release
+        run: |
+          REQUIRE_CONNECTED_BACKEND=false dart deploy/build-web.dart
+          scripts/qa/web-budget.sh
+          docker buildx build --load --target prebuilt -t bakery-web:qa .
+          scripts/qa/web-docker-smoke.sh bakery-web:qa
+      - uses: browser-actions/setup-chrome@c785b87e244131f27c9f19c1a33e2ead956ab7ce # v1
+        id: browser
+        with:
+          chrome-version: stable
+          install-chromedriver: true
+      - name: Exercise checkout in Chrome
+        env:
+          CHROMEDRIVER: ${{ steps.browser.outputs.chromedriver-path }}
+          CHROME: ${{ steps.browser.outputs.chrome-path }}
+        run: |
+          "$CHROMEDRIVER" --port=4444 > "$RUNNER_TEMP/bakery-chromedriver.log" 2>&1 &
+          driver_pid=$!
+          trap 'kill "$driver_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            if curl -fsS http://localhost:4444/status >/dev/null 2>&1; then break; fi
+            if [[ "$attempt" == 40 ]]; then
+              cat "$RUNNER_TEMP/bakery-chromedriver.log"
+              exit 1
+            fi
+            sleep 0.25
+          done
+          flutter drive --no-pub -d web-server --headless --no-web-resources-cdn \
+            --chrome-binary="$CHROME" --driver=integration_test/driver.dart \
+            --target=integration_test/storefront_flow_test.dart
+
+  database:
+    name: PostgreSQL migrations and recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: scripts/qa/db-docker.sh --verify-restore
+
+  edge:
+    name: Edge Function tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - run: deno test --no-prompt supabase/functions

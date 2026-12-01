@@ -22,10 +22,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"${psql[@]}" <"$root/supabase/tests/order_security.sql"
-echo 'Database order and staff-access assertions passed.'
-"${psql[@]}" <"$root/supabase/tests/payment_capture.sql"
-echo 'Payment capture authorization and idempotency assertions passed.'
+for fixture in "$root"/supabase/tests/*.sql; do
+  printf 'Running database fixture %s
+' "${fixture##*/}"
+  "${psql[@]}" <"$fixture"
+done
 
 read -r product customer staff < <(
   "${psql[@]}" -At -c "select concat_ws(' ', gen_random_uuid(), gen_random_uuid(), gen_random_uuid())"
