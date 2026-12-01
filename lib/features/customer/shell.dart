@@ -63,7 +63,14 @@ class CustomerShell extends ConsumerWidget {
             bottom: false,
             child: _Header(wide: wide, count: count, activePath: activePath),
           ),
-          Expanded(child: child),
+          Expanded(
+            // Route barriers only block semantics inside the nested navigator.
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: child,
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: wide
