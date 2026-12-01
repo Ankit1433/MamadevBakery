@@ -44,8 +44,10 @@ begin
     'inventory_movements', 'store_settings', 'audit_logs'
   ]
   loop
-    if has_table_privilege('anon', format('public.%I', relation_name), 'INSERT, UPDATE, DELETE, TRUNCATE')
-      or has_table_privilege('authenticated', format('public.%I', relation_name), 'INSERT, UPDATE, DELETE, TRUNCATE')
+    if has_table_privilege('anon', format('public.%I', relation_name), 'DELETE, TRUNCATE')
+      or has_table_privilege('authenticated', format('public.%I', relation_name), 'DELETE, TRUNCATE')
+      or has_any_column_privilege('anon', format('public.%I', relation_name), 'INSERT, UPDATE')
+      or has_any_column_privilege('authenticated', format('public.%I', relation_name), 'INSERT, UPDATE')
     then
       raise exception 'Client roles have mutations on server-managed table %', relation_name;
     end if;

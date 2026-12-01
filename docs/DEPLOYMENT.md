@@ -99,6 +99,20 @@ Register the platforms used by the bakery in a Firebase project. Add the matchin
 
 Set the private `BAKERY_NOTIFICATION_WORKER_SECRET` and `BAKERY_FCM_SERVICE_ACCOUNT` in the notification Edge Function environment. `BAKERY_NOTIFICATION_APP_URL` optionally supplies the storefront URL for notification links. Store the service-account JSON as one environment value. Deploy and schedule the worker using the backend's documented endpoint and header. Verify permission handling, opt-in, unsubscribe, device-token cleanup and actual delivery in staging before enabling live push.
 
+## Weekly order scheduling
+
+Enable the store setting for recurring orders after testing customer consent, staff approval, and cash fulfillment. The worker runs due plans in small batches in Surat time. In a project with Supabase Cron configured, schedule this command under a database owner. A trusted service-role worker can call the same RPC.
+
+```sql
+select cron.schedule(
+  'bakery-weekly-due',
+  '*/15 * * * *',
+  $$select public.generate_due_growth_recurring(20);$$
+);
+```
+
+When restoring a database or pausing automated order creation, leave the job stopped until the restored plans and customer choices have been reviewed.
+
 ## Android
 
 Install Android Studio's supported platform and command-line tools and Java 17. Run `flutter doctor` and review SDK licenses. Set the store's permanent application ID before signing. For a personal demo device use a debug APK.
@@ -131,4 +145,4 @@ Use Xcode Organizer or Transporter to upload to App Store Connect. Use TestFligh
 
 ## Changes and rollback
 
-Run the [verification commands](QA.md) against staging and take a [recoverable backup](RECOVERY.md) before changing the data schema, integration flags, or live app. Validate `/healthz`, the customer and staff Shell routes, at least one cash pickup, and price and stock changes before routing traffic to the new revision. Restore the preceding web artifact only when it remains compatible with the active database schema.
+Run the [verification commands](QA.md) against staging and take a [recoverable backup](RECOVERY.md) before changing the data schema, integration flags, or live app. Validate `/healthz`, the customer and staff routes, at least one cash pickup, and price and stock changes before routing traffic to the new revision. Restore the preceding web artifact only when it remains compatible with the active database schema.
