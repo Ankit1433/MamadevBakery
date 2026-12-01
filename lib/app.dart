@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/design.dart';
+import 'core/locale_delegates.dart';
 import 'core/providers.dart';
 import 'core/routes.dart';
 import 'features/admin/admin.dart' deferred as admin;
 import 'features/customer/customer.dart';
+import 'features/customer/localization.dart';
 
 class SmartBakeryApp extends ConsumerStatefulWidget {
   const SmartBakeryApp({super.key});
@@ -93,6 +95,9 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
     title: ref.watch(storeNameProvider),
     debugShowCheckedModeBanner: false,
     routerConfig: _router,
+    locale: ref.watch(customerLocaleProvider),
+    supportedLocales: customerLocales,
+    localizationsDelegates: bakeryLocaleDelegates,
     theme: bakeryTheme(Brightness.light),
     darkTheme: bakeryTheme(Brightness.dark),
   );
