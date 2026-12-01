@@ -20,6 +20,12 @@ The customer and admin screens use `BakeryRepository` through Riverpod. GoRouter
 - Counter billing creates a paid receipt and uses the same inventory as customer checkout. Sales views report revenue and estimated gross profit separately.
 - Confirmed by Flutter analysis and 17 unit and widget tests, including address creation and delivery checkout. PostgreSQL 17 regression checks applied all five migrations and the seed, then verified authorization, server-calculated pricing, order retries, cancellation, stock history, captured payment idempotency and an actual competing pickup/counter transaction.
 
+The Web release built with Flutter 3.41.6 and local renderer resources. Headless Chromium completed search, cart, cash pickup and order tracking. The release page loaded at 390 px and 1440 px with local fonts and no external requests. The web budget passed with a 934,890-byte gzip Dart bundle and 584,662 bytes of bakery images.
+
+The local Supabase adapter passed a live GoTrue, PostgREST and Storage smoke test. It exercised sign-in, staff roles, address upserts, delivery pricing, cash checkout, order progression, stock restoration and image upload and retrieval.
+
+This Cloud environment denied access to the Flutter Android Maven artifacts. The Android build remains unverified. The iOS build requires macOS and Xcode.
+
 ## Phase 2 and Phase 3
 
 Counter billing and Gujarati staff controls are available. Coupons and capacity-limited society scheduling have database support behind disabled flags. Sample combos are stocked catalogue items. The signed Razorpay capture receiver has local verification. Gateway order creation, customer online checkout and production settlement still need implementation and validation.
