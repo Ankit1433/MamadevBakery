@@ -67,7 +67,11 @@ class Product {
 }
 
 class DeliveryZone {
-  const DeliveryZone(this.id, this.name, this.minimum, this.fee, {
+  const DeliveryZone(
+    this.id,
+    this.name,
+    this.minimum,
+    this.fee, {
     this.areas = '',
     this.active = true,
     this.preorderOnly = false,
@@ -78,15 +82,25 @@ class DeliveryZone {
 }
 
 class Address {
-  const Address({required this.id, required this.label, required this.line,
-    required this.phone, required this.zoneId});
+  const Address({
+    required this.id,
+    required this.label,
+    required this.line,
+    required this.phone,
+    required this.zoneId,
+  });
   final String id, label, line, phone, zoneId;
 }
 
 class CheckoutRequest {
   const CheckoutRequest({
-    required this.items, required this.fulfillment, required this.requestId,
-    this.address, this.instructions = '', this.slot = '', this.coupon = '',
+    required this.items,
+    required this.fulfillment,
+    required this.requestId,
+    this.address,
+    this.instructions = '',
+    this.slot = '',
+    this.coupon = '',
     this.payment = PaymentMethod.cash,
   });
   final Map<String, int> items;
@@ -103,7 +117,13 @@ class Quote {
 }
 
 class OrderLine {
-  const OrderLine(this.productId, this.name, this.quantity, this.unitPrice, {this.unitCost = 0});
+  const OrderLine(
+    this.productId,
+    this.name,
+    this.quantity,
+    this.unitPrice, {
+    this.unitCost = 0,
+  });
   final String productId, name;
   final int quantity, unitPrice, unitCost;
   int get total => quantity * unitPrice;
@@ -117,13 +137,31 @@ class StatusUpdate {
 
 class BakeryOrder {
   const BakeryOrder({
-    required this.id, required this.createdAt, required this.fulfillment,
-    required this.status, required this.lines, required this.quote,
-    this.customer = '', this.address = '', this.phone = '', this.instructions = '',
-    this.slot = '', this.rider = '', this.courierReference = '',
-    this.history = const [], this.payment = PaymentMethod.cash, this.paid = false,
+    required this.id,
+    required this.createdAt,
+    required this.fulfillment,
+    required this.status,
+    required this.lines,
+    required this.quote,
+    this.customer = '',
+    this.address = '',
+    this.phone = '',
+    this.instructions = '',
+    this.slot = '',
+    this.rider = '',
+    this.courierReference = '',
+    this.history = const [],
+    this.payment = PaymentMethod.cash,
+    this.paid = false,
   });
-  final String id, customer, address, phone, instructions, slot, rider, courierReference;
+  final String id,
+      customer,
+      address,
+      phone,
+      instructions,
+      slot,
+      rider,
+      courierReference;
   final DateTime createdAt;
   final Fulfillment fulfillment;
   final OrderStatus status;
@@ -134,19 +172,24 @@ class BakeryOrder {
   final bool paid;
 }
 
-List<OrderStatus> nextOrderStatuses(BakeryOrder order) => switch (order.status) {
-  OrderStatus.placed || OrderStatus.awaitingConfirmation =>
-    [OrderStatus.confirmed, OrderStatus.cancelled],
+List<OrderStatus> nextOrderStatuses(BakeryOrder order) => switch (order
+    .status) {
+  OrderStatus.placed || OrderStatus.awaitingConfirmation => [
+    OrderStatus.confirmed,
+    OrderStatus.cancelled,
+  ],
   OrderStatus.confirmed => [OrderStatus.preparing, OrderStatus.cancelled],
   OrderStatus.preparing => [OrderStatus.packed, OrderStatus.cancelled],
   OrderStatus.packed => [
     order.fulfillment == Fulfillment.pickup
-      ? OrderStatus.readyForPickup : OrderStatus.outForDelivery,
+        ? OrderStatus.readyForPickup
+        : OrderStatus.outForDelivery,
     OrderStatus.cancelled,
   ],
-  OrderStatus.readyForPickup || OrderStatus.outForDelivery => [OrderStatus.delivered, OrderStatus.cancelled],
-  OrderStatus.delivered || OrderStatus.cancelled =>
-    order.paid ? [OrderStatus.refunded] : [],
+  OrderStatus.readyForPickup ||
+  OrderStatus.outForDelivery => [OrderStatus.delivered, OrderStatus.cancelled],
+  OrderStatus.delivered ||
+  OrderStatus.cancelled => order.paid ? [OrderStatus.refunded] : [],
   OrderStatus.refunded => [],
 };
 
@@ -159,7 +202,10 @@ class BakeryException implements Exception {
 
 String money(int paise) {
   final whole = (paise.abs() ~/ 100).toString();
-  final grouped = whole.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+  final grouped = whole.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
   final fraction = paise.abs() % 100;
   return '${paise < 0 ? '-' : ''}₹$grouped${fraction == 0 ? '' : '.${fraction.toString().padLeft(2, '0')}'}';
 }

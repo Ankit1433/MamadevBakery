@@ -23,7 +23,12 @@ abstract interface class BakeryRepository {
 
   Future<void> saveProduct(Product product);
   Future<void> saveCategory(Category category);
-  Future<void> adjustStock(String productId, int delta, String reason, {DateTime? expiresAt});
+  Future<void> adjustStock(
+    String productId,
+    int delta,
+    String reason, {
+    DateTime? expiresAt,
+  });
   Future<String> uploadImage(String name, Uint8List bytes);
   Future<void> saveZone(DeliveryZone zone);
   Future<void> updateOrder(String id, OrderStatus status);

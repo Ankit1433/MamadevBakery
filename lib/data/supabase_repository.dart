@@ -1,0 +1,243 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../core/models.dart';
+import '../core/repository.dart';
+import 'records.dart';
+
+class SupabaseBakeryRepository implements BakeryRepository {
+  SupabaseBakeryRepository(this._client);
+
+  final SupabaseClient _client;
+  BakeryUser? _user;
+
+  @override
+  bool get isDemo => false;
+
+  @override
+  BakeryUser? get currentUser {
+    final auth = _client.auth.currentUser;
+    return auth == null
+        ? null
+        : _user?.id == auth.id
+        ? _user
+        : _basicUser(auth);
+  }
+
+  BakeryUser _basicUser(User auth) => BakeryUser(
+    auth.id,
+    auth.email ?? '',
+    name: auth.userMetadata?['name'] as String? ?? '',
+  );
+
+  Future<BakeryUser?> _session(User? auth) async {
+    if (auth == null) return _user = null;
+    final basic = _basicUser(auth);
+    final results = await Future.wait<dynamic>([
+      _client.rpc('is_admin'),
+      _client.from('profiles').select('name').eq('id', auth.id).maybeSingle(),
+    ]);
+    final profile = results[1] as Map?;
+    final user = BakeryUser(
+      basic.id,
+      basic.email,
+      isAdmin: results[0] == true,
+      name: profile?['name'] as String? ?? basic.name,
+    );
+    if (_client.auth.currentUser?.id != auth.id) return currentUser;
+    return _user = user;
+  }
+
+  @override
+  Stream<BakeryUser?> watchUser() => _client.auth.onAuthStateChange.asyncMap(
+    (event) => _session(event.session?.user),
+  );
+
+  @override
+  Future<void> signIn(String email, String password) async {
+    await _client.auth.signInWithPassword(
+      email: email.trim(),
+      password: password,
+    );
+  }
+
+  @override
+  Future<void> signUp(String email, String password, String name) async {
+    await _client.auth.signUp(
+      email: email.trim(),
+      password: password,
+      data: {'name': name.trim()},
+    );
+  }
+
+  @override
+  Future<void> signOut() => _client.auth.signOut();
+
+  @override
+  Future<void> signInDemo({bool admin = false}) async =>
+      throw const BakeryException(
+        'Demo accounts are available in the local demo.',
+      );
+
+  @override
+  Future<List<Category>> categories() async => readList(
+    await _client.from('categories').select('id,name,image').order('name'),
+    readCategory,
+  );
+
+  @override
+  Future<List<Product>> products({bool includeInactive = false}) async =>
+      readList(
+        await _rpc('list_products', {'p_include_inactive': includeInactive}),
+        readProduct,
+      );
+
+  @override
+  Future<List<DeliveryZone>> zones({bool includeInactive = false}) async {
+    final query = _client.from('delivery_zones').select();
+    return readList(
+      await (includeInactive ? query : query.eq('active', true)).order('name'),
+      readZone,
+    );
+  }
+
+  @override
+  Future<List<Address>> addresses() async => readList(
+    await _client.from('customer_addresses').select().order('label'),
+    readAddress,
+  );
+
+  @override
+  Future<void> saveAddress(Address address) async {
+    final user =
+        currentUser ??
+        (throw const BakeryException('Sign in to save an address.'));
+    final row = writeAddress(address);
+    if (address.id.isEmpty) {
+      await _client.from('customer_addresses').insert({
+        ...row,
+        'user_id': user.id,
+      });
+    } else {
+      await _client.from('customer_addresses').upsert({
+        ...row,
+        'user_id': user.id,
+      });
+    }
+  }
+
+  @override
+  Future<void> deleteAddress(String id) async {
+    final user =
+        currentUser ??
+        (throw const BakeryException('Sign in to manage your addresses.'));
+    await _client
+        .from('customer_addresses')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', user.id);
+  }
+
+  @override
+  Future<Quote> quote(CheckoutRequest request) async => readQuote(
+    object(await _rpc('quote_order', {'p_request': writeRequest(request)})),
+  );
+
+  @override
+  Future<BakeryOrder> placeOrder(CheckoutRequest request) async => readOrder(
+    object(await _rpc('place_order', {'p_request': writeRequest(request)})),
+  );
+
+  @override
+  Stream<List<BakeryOrder>> watchOrders({bool all = false}) {
+    final orders = _client.from('orders').stream(primaryKey: ['id']);
+    final user = currentUser;
+    if (user == null) return Stream.value([]);
+    final visible = all ? orders : orders.eq('user_id', user.id);
+    return visible.asyncMap(
+      (_) async =>
+          readList(await _rpc('list_orders', {'p_all': all}), readOrder),
+    );
+  }
+
+  @override
+  Future<void> saveProduct(Product product) =>
+      _rpc('save_product', {'p_product': writeProduct(product)});
+
+  @override
+  Future<void> saveCategory(Category category) =>
+      _rpc('save_category', {'p_category': writeCategory(category)});
+
+  @override
+  Future<void> adjustStock(
+    String productId,
+    int delta,
+    String reason, {
+    DateTime? expiresAt,
+  }) => _rpc('adjust_stock', {
+    'p_product_id': productId,
+    'p_delta': delta,
+    'p_reason': reason,
+    'p_expires_at': expiresAt?.toUtc().toIso8601String(),
+  });
+
+  @override
+  Future<String> uploadImage(String name, Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      throw const BakeryException('Choose an image under 5 MB.');
+    }
+    final extension = name.split('.').last.toLowerCase();
+    final contentType = switch (extension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => throw const BakeryException('Choose a JPG, PNG or WebP image.'),
+    };
+    final random = Random.secure();
+    final key =
+        List.generate(
+          16,
+          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+        ).join();
+    final path = 'catalogue/$key.$extension';
+    final bucket = _client.storage.from('product-images');
+    await bucket.uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: contentType),
+    );
+    return bucket.getPublicUrl(path);
+  }
+
+  @override
+  Future<void> saveZone(DeliveryZone zone) =>
+      _rpc('save_zone', {'p_zone': writeZone(zone)});
+
+  @override
+  Future<void> updateOrder(String id, OrderStatus status) =>
+      _rpc('update_order', {'p_id': id, 'p_status': enumValue(status)});
+
+  @override
+  Future<void> markPaid(String id) => _rpc('mark_paid', {'p_id': id});
+
+  @override
+  Future<void> assignDelivery(String id, String rider, String reference) =>
+      _rpc('assign_delivery', {
+        'p_id': id,
+        'p_rider': rider,
+        'p_reference': reference,
+      });
+
+  Future<dynamic> _rpc(String name, Map<String, dynamic> params) async {
+    try {
+      return await _client.rpc(name, params: params);
+    } on PostgrestException catch (error) {
+      if (const {'P0001', '42501', '22023', 'P0002'}.contains(error.code)) {
+        throw BakeryException(error.message);
+      }
+      rethrow;
+    }
+  }
+}
