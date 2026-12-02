@@ -30,8 +30,16 @@ All money columns use whole paise. The order preserves the unit selling and purc
 
 ## Optional features
 
-The `store_settings` table controls backend flags. Coupons and society scheduling ship disabled. Coupon configuration and time-slot capacity validation are available in SQL when those features are enabled and configured. Counter billing is enabled by default. This schema includes foundations for loyalty, recurring orders, notifications and combo components.
+Staff configure growth rules in **Admin → Growth**. The database controls coupons, combos, society scheduling, loyalty, referrals, recurring plans and bulk enquiries. The coupon control also needs the client build flag. Create or import a catalogue product before assigning its component recipe. A society slot belongs to a delivery zone, and the checkout address must include the society name and an eligible locality. The checkout holds a slot lock and checks the remaining capacity.
 
-Online checkout and Razorpay order creation require additional implementation. The included `razorpay-webhook` function checks the HMAC signature on the original body and records captured INR payments only for registered matching gateway orders. Keep the `razorpay` setting disabled until the complete payment flow has been configured and tested. A future deployment sets `RAZORPAY_WEBHOOK_SECRET` in the Edge Function's secrets and uses the Supabase-supplied `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. JWT verification is disabled for this function because Razorpay authenticates via its signed webhook. Other database callers cannot invoke the protected capture RPC.
+Customers can consent to a recurring cash plan. Staff approve a plan before its first generated order. A server scheduler can call `generate_due_growth_recurring(20)` under a trusted role. Use an independently reviewed staging schedule before enabling it in production. The existing staff action can generate individual due plans. Office and celebration enquiries carry a requested date for staff review. Staff arrange the confirmed booking with the customer.
 
-The delivery record supports manual dispatch and an external booking reference. Staff arrange any external courier directly.
+## Razorpay and notifications
+
+Apply the migrations and deploy both Razorpay functions to staging, then configure the test key pair, provider signing secret, HTTPS URLs and reconciliation secret as documented. The gateway verifies callbacks and webhooks server-side. Reservations use the existing order and inventory allocation transaction. Reconciliation releases unpaid stock and records or refunds verified late captures. Staff request full refunds for eligible paid orders.
+
+Schedule the checkout function with the private `x-bakery-reconcile-secret` header and `{"action":"reconcile"}` body. Use separate staging and live credentials. Live activation requires approval and a staging acceptance pass. [Razorpay configuration](../docs/DEPLOYMENT.md#razorpay)
+
+The notification outbox records order lifecycle events. Push registration requires consent and an authenticated customer. Deploy `bakery-notifications` and have the scheduler POST with the dedicated `x-bakery-notification-secret` header. The worker claims bounded batches, verifies active registration and records delivery outcomes. Configure the Firebase service account and public client settings for the intended platform. [Notification configuration](../docs/DEPLOYMENT.md#firebase-cloud-messaging)
+
+Delivery records support manual dispatch and an external booking reference. Staff arrange the courier directly.

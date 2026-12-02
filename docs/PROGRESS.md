@@ -26,8 +26,23 @@ The local Supabase adapter passed a live GoTrue, PostgREST, Realtime and Storage
 
 This Cloud environment denied access to the Flutter Android Maven artifacts. The Android build remains unverified. The iOS build requires macOS and Xcode.
 
-## Phase 2 and Phase 3
+## Phase 2 integration
 
-Counter billing and Gujarati staff controls are available. Coupons and capacity-limited society scheduling have database support behind disabled flags. Sample combos are stocked catalogue items. The signed Razorpay capture receiver has local verification. Gateway order creation, customer online checkout and production settlement still need implementation and validation.
+| Workstream | Implemented |
+| --- | --- |
+| Payments | Razorpay order creation, hosted UPI and card checkout, scoped resume links, signature verification, inventory holds, expiry, reconciliation and full refunds |
+| Growth | Coupon rules and limits, component recipes, capacity-limited society slots, free delivery thresholds, loyalty earnings and referrals, approved weekly cash plans and scheduled generation, bulk/office/celebration enquiries |
+| Customer | Persisted English, Gujarati and Hindi, WhatsApp, improved address and order flows, manifest and install controls, offline fallback, consent-based push and an order inbox |
+| Shop | Keyboard barcode lookup and optional native camera scanning, printable receipt PDFs, suppliers and purchasing, expiry and low-stock controls, CSV import/export, delivery contribution, cash close and storefront settings |
+| Deployment and QA | Flutter and database CI, container build and smoke workflow, OCI deployment guidance, signing instructions, backup/restore drill and secure client configuration |
 
-Future work includes bundle-component inventory, loyalty and referral experiences, opt-in notifications and reminders, recurring-order and bulk-order management, barcode scanning, automated courier integrations, and advanced sales and delivery reporting.
+Loyalty and referral rewards accrue as points. Checkout does not redeem those points. Celebration and office enquiries are reviewed by staff before a booking is confirmed. Published shop hours are informational, and staff can pause customer ordering using the store switch. Web counter billing accepts keyboard scanners, while camera scanning is an optional native build feature.
+
+## Phase 2 verification and launch blockers
+
+- Flutter analysis and 23 tests passed. The headless Chrome suite passed the existing cash purchase and order tracking flow.
+- PostgreSQL 17 applied all migrations and ran all security and business fixtures. Independent sessions verified that one transaction wins the last stock unit, combo component, coupon redemption and society slot. The backup and restore drill preserved an order, its history, stock and authorization.
+- Eight Edge Function tests passed using mocked Razorpay and FCM requests. A local GoTrue and PostgREST smoke test also verified staff roles, the storefront pause, server-side coupon totals and limits, cash checkout, loyalty accrual and staff reconciliation access.
+- Flutter Web built locally and passed the initial bundle budget. The unprivileged Nginx prebuilt image passed its local smoke test.
+- Android release APK and AAB commands reached Gradle. Both stopped because the installed NDK lacks `source.properties`. This Cloud proxy also denied the required Flutter Maven host. Affordable Android hardware and native camera or push delivery remain unverified. iOS release needs macOS, Xcode and signing.
+- Hosted Razorpay test transactions and refunds, real FCM delivery, public hosting, OCI and remote CI execution still need their designated staging or operating environments. No live credentials or public deployment were used. [Launch checklist](LAUNCH_CHECKLIST.md)
