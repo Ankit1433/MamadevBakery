@@ -1,12 +1,25 @@
-# Smart Bakery
+# Mamadev Bakery (Smart Bakery)
 
-Smart Bakery is a Flutter storefront and staff console for a family bakery at Udhna Teen Rasta in Surat. Customers can browse the catalogue, order for store pickup or local delivery, pay in cash, and track their order. Staff use the same inventory for customer orders and counter sales.
+Mamadev Bakery is a Flutter storefront and staff dashboard for a family bakery at Udhna Teen Rasta in Surat. Customers browse the catalogue, place cash orders for pickup or local delivery, and track their orders. Staff manage the catalogue, fulfil orders, and record counter sales from the same inventory.
+
+| Area | What it does |
+| --- | --- |
+| Storefront | Product search, persistent cart, saved addresses, order tracking, and English, Gujarati, and Hindi. The web storefront can be installed as a PWA. |
+| Staff dashboard | Order fulfilment, stock batches and expiry, delivery zones, counter billing with PDF receipts, supplier purchases, and daily cash closing. |
+| Backend | Supabase Auth and PostgreSQL enforce staff access, checkout pricing, delivery rules, and stock allocation across customer and counter orders. |
+| Optional integrations | Razorpay checkout and Firebase Cloud Messaging are disabled by default and require provider configuration. |
+
+**Stack** · Flutter, Dart, Riverpod, GoRouter, Supabase, PostgreSQL, and Supabase Edge Functions.
+
+**Project status** · The local demo runs with sample data. The [implementation tracker](docs/PROGRESS.md) records verified web and database workflows. See the [launch checklist](docs/LAUNCH_CHECKLIST.md) for hosted validation and platform release requirements.
 
 ## Run the local demo
 
-Install stable Flutter 3.41.6 or later and Chrome, then use the repository root.
+Install stable Flutter 3.41.6 or later and Chrome. Clone the repository and run the demo.
 
 ```sh
+git clone https://github.com/Ankit1433/MamadevBakery.git
+cd MamadevBakery
 flutter doctor
 flutter pub get
 flutter run -d chrome --web-port=3000
@@ -44,7 +57,7 @@ Register a test account in the app, open the confirmation email in the local mai
 
 `BAKERY_NAME` sets the in-app brand. `BAKERY_WHATSAPP` takes an international phone number containing only digits, including the country code. Client build values are public. Service-role keys and payment secrets belong in server-side configuration.
 
-## Phase 2 features
+## Connected features and integrations
 
 - Customers can choose English, Gujarati or Hindi, install the storefront as a PWA, and opt in to order push notifications after the provider is configured. The account and order pages link to the shop’s configured WhatsApp number.
 - Cash pickup, local delivery and counter billing are available. Connected stores can configure coupons, component-based combos, society slots, free delivery, loyalty and referrals. Customers can submit weekly cash plans and enquiries for bulk, office or celebration orders. Staff approve and review those requests.
@@ -72,7 +85,7 @@ Stock receiving records invoice costs. Sales margin uses the product cost stored
 
 Local demo mode retains the sample catalogue, cash checkout and counter workflows. Connected workflows require a migrated Supabase project. [Backend setup](supabase/README.md)
 
-## Project and checks
+## Project documentation
 
 - [Contributor guide](AGENTS.md) describes shared contracts and workstream ownership.
 - [Implementation tracker](docs/PROGRESS.md) records integration and verification.
