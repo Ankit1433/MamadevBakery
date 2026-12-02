@@ -6,7 +6,9 @@ import 'core/design.dart';
 import 'core/locale_delegates.dart';
 import 'core/providers.dart';
 import 'core/routes.dart';
-import 'admin_entry.dart' deferred as admin;
+import 'admin_entry.dart'
+    if (dart.library.js_interop) 'admin_entry_web.dart'
+    as admin;
 import 'features/customer/customer.dart';
 import 'features/customer/localization.dart';
 import 'features/growth/customer_panel.dart';
@@ -67,7 +69,7 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
       ),
       GoRoute(
         path: BakeryRoutes.admin,
-        builder: (context, state) => const _AdminRoute(),
+        builder: (context, state) => admin.buildAdminRoute(),
       ),
     ],
     errorBuilder: (context, state) => Scaffold(
@@ -106,37 +108,5 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
     localizationsDelegates: bakeryLocaleDelegates,
     theme: bakeryTheme(Brightness.light),
     darkTheme: bakeryTheme(Brightness.dark),
-  );
-}
-
-class _AdminRoute extends StatefulWidget {
-  const _AdminRoute();
-
-  @override
-  State<_AdminRoute> createState() => _AdminRouteState();
-}
-
-class _AdminRouteState extends State<_AdminRoute> {
-  late Future<void> _load = admin.loadLibrary();
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<void>(
-    future: _load,
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return Scaffold(
-          body: Center(
-            child: FilledButton(
-              onPressed: () => setState(() => _load = admin.loadLibrary()),
-              child: const Text('Retry opening staff tools'),
-            ),
-          ),
-        );
-      }
-      if (snapshot.connectionState == ConnectionState.done) {
-        return admin.buildAdminEntry();
-      }
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    },
   );
 }

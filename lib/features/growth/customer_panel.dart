@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../customer/localization.dart';
 import 'growth_data.dart';
 
 class GrowthCustomerPanel extends ConsumerStatefulWidget {
@@ -81,7 +82,7 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
           ),
           error: (_, _) => TextButton(
             onPressed: () => ref.invalidate(growthCustomerDataProvider),
-            child: const Text('Reload bakery rewards and requests'),
+            child: Text(cx(context, 'Reload bakery rewards and requests')),
           ),
           data: (data) => _content(flags!, data),
         );
@@ -103,27 +104,38 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
                 ListTile(
                   leading: const Icon(Icons.stars_outlined),
                   title: Text(
-                    '$pointTotal ${pointTotal == 1 ? 'bakery point' : 'bakery points'}',
+                    cx(
+                      context,
+                      pointTotal == 1
+                          ? '{count} bakery point'
+                          : '{count} bakery points',
+                      {'count': pointTotal},
+                    ),
                   ),
                   subtitle: Text(
-                    flags.loyalty
-                        ? 'Earn points on completed, paid orders.'
-                        : 'Earn points when a referred customer completes their first paid order.',
+                    cx(
+                      context,
+                      flags.loyalty
+                          ? 'Earn points on completed, paid orders.'
+                          : 'Earn points when a referred customer completes their first paid order.',
+                    ),
                   ),
                 ),
                 if (flags.referrals && code.isNotEmpty)
                   ListTile(
                     title: Text(code),
-                    subtitle: const Text('Your referral code'),
+                    subtitle: Text(cx(context, 'Your referral code')),
                     trailing: IconButton(
-                      tooltip: 'Copy referral code',
+                      tooltip: cx(context, 'Copy referral code'),
                       icon: const Icon(Icons.copy_outlined),
                       onPressed: () async {
                         await Clipboard.setData(ClipboardData(text: code));
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Referral code copied'),
+                            SnackBar(
+                              content: Text(
+                                cx(context, 'Referral code copied'),
+                              ),
                             ),
                           );
                         }
@@ -137,7 +149,7 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton(
                         onPressed: _busy ? null : _claim,
-                        child: const Text('Apply a referral code'),
+                        child: Text(cx(context, 'Apply a referral code')),
                       ),
                     ),
                   ),
@@ -150,13 +162,16 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.event_repeat_outlined),
-                  title: const Text('Weekly orders'),
-                  subtitle: const Text(
-                    'The bakery confirms and prepares due orders each week.',
+                  title: Text(cx(context, 'Weekly orders')),
+                  subtitle: Text(
+                    cx(
+                      context,
+                      'The bakery confirms and prepares due orders each week.',
+                    ),
                   ),
                   trailing: flags.recurringOrders
                       ? IconButton(
-                          tooltip: 'Create a weekly plan',
+                          tooltip: cx(context, 'Create a weekly plan'),
                           icon: const Icon(Icons.add),
                           onPressed: _busy ? null : _plan,
                         )
@@ -164,17 +179,21 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
                 ),
                 for (final plan in plans)
                   ListTile(
-                    title: Text('Next order on ${growthText(plan, 'next_on')}'),
+                    title: Text(
+                      cx(context, 'Next order on {date}', {
+                        'date': growthText(plan, 'next_on'),
+                      }),
+                    ),
                     subtitle: Text(
                       plan['approved'] == true
-                          ? 'Approved'
-                          : 'Waiting for approval',
+                          ? cx(context, 'Approved')
+                          : cx(context, 'Waiting for approval'),
                     ),
                     trailing: TextButton(
                       onPressed: _busy
                           ? null
                           : () => _cancel(growthText(plan, 'id')),
-                      child: const Text('Cancel'),
+                      child: Text(cx(context, 'Cancel')),
                     ),
                   ),
               ],
@@ -186,13 +205,16 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.cake_outlined),
-                  title: const Text('Special orders'),
-                  subtitle: const Text(
-                    'Request a quote for bulk, office or celebration orders.',
+                  title: Text(cx(context, 'Special orders')),
+                  subtitle: Text(
+                    cx(
+                      context,
+                      'Request a quote for bulk, office or celebration orders.',
+                    ),
                   ),
                   trailing: flags.bulkOrders
                       ? IconButton(
-                          tooltip: 'Request a special order quote',
+                          tooltip: cx(context, 'Request a special order quote'),
                           icon: const Icon(Icons.add),
                           onPressed: _busy ? null : _request,
                         )
@@ -201,8 +223,11 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
                 for (final enquiry in enquiries)
                   ListTile(
                     title: Text(
-                      growthEnquiryLabels[growthText(enquiry, 'kind')] ??
-                          'Special order',
+                      cx(
+                        context,
+                        growthEnquiryLabels[growthText(enquiry, 'kind')] ??
+                            'Special order',
+                      ),
                     ),
                     subtitle: Text(
                       growthText(enquiry, 'message'),
@@ -210,8 +235,11 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     trailing: Text(
-                      growthEnquiryStatuses[growthText(enquiry, 'status')] ??
-                          '',
+                      cx(
+                        context,
+                        growthEnquiryStatuses[growthText(enquiry, 'status')] ??
+                            '',
+                      ),
                     ),
                   ),
               ],
@@ -225,18 +253,18 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
     final cancel = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Cancel this weekly plan?'),
-        content: const Text(
-          'Orders already created can be managed from Orders.',
+        title: Text(cx(context, 'Cancel this weekly plan?')),
+        content: Text(
+          cx(context, 'Orders already created can be managed from Orders.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep plan'),
+            child: Text(cx(context, 'Keep plan')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancel plan'),
+            child: Text(cx(context, 'Cancel plan')),
           ),
         ],
       ),
@@ -266,24 +294,24 @@ class _ReferralDialogState extends State<_ReferralDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Apply a referral code'),
+    title: Text(cx(context, 'Apply a referral code')),
     content: Form(
       key: _form,
       child: TextFormField(
         controller: _code,
         autofocus: true,
         textCapitalization: TextCapitalization.characters,
-        decoration: const InputDecoration(labelText: 'Referral code'),
+        decoration: InputDecoration(labelText: cx(context, 'Referral code')),
         validator: (value) =>
             RegExp(r'^[A-Za-z0-9]{12}$').hasMatch(value?.trim() ?? '')
             ? null
-            : 'Enter the 12-character code.',
+            : cx(context, 'Enter the 12-character code.'),
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Back'),
+        child: Text(cx(context, 'Back')),
       ),
       FilledButton(
         onPressed: () {
@@ -291,7 +319,7 @@ class _ReferralDialogState extends State<_ReferralDialog> {
             Navigator.pop(context, _code.text.trim().toUpperCase());
           }
         },
-        child: const Text('Apply'),
+        child: Text(cx(context, 'Apply')),
       ),
     ],
   );
@@ -331,7 +359,7 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Request a quote'),
+    title: Text(cx(context, 'Request a quote')),
     content: SizedBox(
       width: 450,
       child: SingleChildScrollView(
@@ -343,12 +371,14 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
             children: [
               DropdownButtonFormField(
                 initialValue: _kind,
-                decoration: const InputDecoration(labelText: 'Order type'),
+                decoration: InputDecoration(
+                  labelText: cx(context, 'Order type'),
+                ),
                 items: [
                   for (final entry in growthEnquiryLabels.entries)
                     DropdownMenuItem(
                       value: entry.key,
-                      child: Text(entry.value),
+                      child: Text(cx(context, entry.value)),
                     ),
                 ],
                 onChanged: (value) => setState(() => _kind = value ?? _kind),
@@ -357,7 +387,9 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
               TextFormField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Contact phone'),
+                decoration: InputDecoration(
+                  labelText: cx(context, 'Contact phone'),
+                ),
                 validator: (value) =>
                     RegExp(
                           r'^\+?[\d() -]{10,20}$',
@@ -366,7 +398,7 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
                             10 &&
                         (value ?? '').replaceAll(RegExp(r'\D'), '').length <= 15
                     ? null
-                    : 'Enter a valid phone number.',
+                    : cx(context, 'Enter a valid phone number.'),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -374,12 +406,15 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
                 maxLength: 2000,
                 minLines: 3,
                 maxLines: 5,
-                decoration: const InputDecoration(
-                  labelText: 'Order details',
-                  hintText: 'Include quantities, preferences or dietary needs',
+                decoration: InputDecoration(
+                  labelText: cx(context, 'Order details'),
+                  hintText: cx(
+                    context,
+                    'Include quantities, preferences or dietary needs',
+                  ),
                 ),
                 validator: (value) => (value?.trim().length ?? 0) < 8
-                    ? 'Describe what you need.'
+                    ? cx(context, 'Describe what you need.')
                     : null,
               ),
               OutlinedButton.icon(
@@ -387,7 +422,7 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
                 onPressed: _chooseDate,
                 label: Text(
                   _date == null
-                      ? 'Requested date (optional)'
+                      ? cx(context, 'Requested date (optional)')
                       : growthDate(_date!),
                 ),
               ),
@@ -399,7 +434,7 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Back'),
+        child: Text(cx(context, 'Back')),
       ),
       FilledButton(
         onPressed: () {
@@ -411,7 +446,7 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
             'p_needed_on': _date == null ? null : growthDate(_date!),
           });
         },
-        child: const Text('Send request'),
+        child: Text(cx(context, 'Send request')),
       ),
     ],
   );
@@ -465,7 +500,7 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
     }
 
     return AlertDialog(
-      title: const Text('Plan a weekly order'),
+      title: Text(cx(context, 'Plan a weekly order')),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -477,16 +512,18 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
               children: [
                 DropdownButtonFormField(
                   initialValue: _fulfillment,
-                  decoration: const InputDecoration(labelText: 'Fulfillment'),
+                  decoration: InputDecoration(
+                    labelText: cx(context, 'Fulfillment'),
+                  ),
                   items: [
-                    const DropdownMenuItem(
+                    DropdownMenuItem(
                       value: 'pickup',
-                      child: Text('Store pickup'),
+                      child: Text(cx(context, 'Store pickup')),
                     ),
                     if (addresses.isNotEmpty)
-                      const DropdownMenuItem(
+                      DropdownMenuItem(
                         value: 'delivery',
-                        child: Text('Local delivery'),
+                        child: Text(cx(context, 'Local delivery')),
                       ),
                   ],
                   onChanged: (value) =>
@@ -497,8 +534,8 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
                   DropdownButtonFormField(
                     initialValue: _address,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Delivery address',
+                    decoration: InputDecoration(
+                      labelText: cx(context, 'Delivery address'),
                     ),
                     items: [
                       for (final address in addresses)
@@ -508,15 +545,20 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
                         ),
                     ],
                     onChanged: (value) => setState(() => _address = value),
-                    validator: (value) =>
-                        value == null ? 'Choose a delivery address.' : null,
+                    validator: (value) => value == null
+                        ? cx(context, 'Choose a delivery address.')
+                        : null,
                   ),
                 ],
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.event_outlined),
                   onPressed: _chooseDate,
-                  label: Text('First order on ${growthDate(_date)}'),
+                  label: Text(
+                    cx(context, 'First order on {date}', {
+                      'date': growthDate(_date),
+                    }),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 if (_items.length < 20 && options.isNotEmpty)
@@ -527,8 +569,8 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
                           key: ValueKey(_items.length),
                           initialValue: _product,
                           isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Product',
+                          decoration: InputDecoration(
+                            labelText: cx(context, 'Product'),
                           ),
                           items: [
                             for (final item in options)
@@ -545,7 +587,7 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Add product to plan',
+                        tooltip: cx(context, 'Add product to plan'),
                         onPressed: _product == null
                             ? null
                             : () {
@@ -561,13 +603,17 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
                 for (final item in _items.entries)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(findProduct(item.key)?.name ?? 'Product'),
-                    subtitle: Text('Quantity ${item.value}'),
+                    title: Text(
+                      findProduct(item.key)?.name ?? cx(context, 'Product'),
+                    ),
+                    subtitle: Text(
+                      cx(context, 'Quantity {count}', {'count': item.value}),
+                    ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          tooltip: 'Decrease quantity',
+                          tooltip: cx(context, 'Decrease quantity'),
                           onPressed: () => setState(() {
                             if (item.value == 1) {
                               _items.remove(item.key);
@@ -578,7 +624,7 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
                           icon: const Icon(Icons.remove_circle_outline),
                         ),
                         IconButton(
-                          tooltip: 'Increase quantity',
+                          tooltip: cx(context, 'Increase quantity'),
                           onPressed: item.value == 99
                               ? null
                               : () => setState(
@@ -593,8 +639,11 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   value: _consent,
-                  title: const Text(
-                    'I agree to a weekly cash order at the current prices and delivery fees.',
+                  title: Text(
+                    cx(
+                      context,
+                      'I agree to a weekly cash order at the current prices and delivery fees.',
+                    ),
                   ),
                   onChanged: (value) =>
                       setState(() => _consent = value ?? false),
@@ -607,7 +656,7 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Back'),
+          child: Text(cx(context, 'Back')),
         ),
         FilledButton(
           onPressed: _consent && _items.isNotEmpty
@@ -622,7 +671,7 @@ class _RecurringDialogState extends ConsumerState<_RecurringDialog> {
                   });
                 }
               : null,
-          child: const Text('Send plan'),
+          child: Text(cx(context, 'Send plan')),
         ),
       ],
     );

@@ -19,7 +19,8 @@ class _Dashboard extends ConsumerWidget {
       children: [
         _Heading(
           title: copy('Today at the bakery'),
-          subtitle: '${_dateLabel(current)} · $bakeryLocation',
+          subtitle:
+              '${_dateLabel(current)} · ${ref.watch(storeAddressProvider)}',
         ),
         _Read(
           value: ref.watch(adminOrdersProvider),

@@ -43,6 +43,23 @@ void main() {
     }
   });
 
+  testWidgets('customers can switch to Gujarati, Hindi and back to English', (
+    tester,
+  ) async {
+    await mountDemoApp(tester, size: const Size(390, 844));
+    await goTo(tester, BakeryRoutes.profile);
+
+    for (final (code, heading) in [
+      ('gu', 'તમારી પ્રોફાઇલ'),
+      ('hi', 'आपकी प्रोफ़ाइल'),
+      ('en', 'Your profile'),
+    ]) {
+      await tapVisible(tester, find.byKey(ValueKey('customer-language-$code')));
+      expect(find.text(heading), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('mobile checkout places and tracks a pickup order', (tester) {
     return exercisePickupFlow(tester, size: const Size(390, 844));
   });
