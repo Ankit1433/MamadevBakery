@@ -2,10 +2,16 @@ import 'dart:math' as math;
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/design.dart';
 import '../../core/models.dart';
@@ -18,6 +24,11 @@ part 'stock_history.dart';
 part 'orders.dart';
 part 'sales.dart';
 part 'translations.dart';
+part 'shop_operations.dart';
+part 'cash_drawer.dart';
+part 'shop_settings.dart';
+part 'receipts.dart';
+part 'delivery_reports.dart';
 
 enum _Section {
   dashboard('Overview', Icons.dashboard_outlined),
@@ -26,7 +37,11 @@ enum _Section {
   inventory('Inventory', Icons.inventory_2_outlined),
   delivery('Delivery', Icons.local_shipping_outlined),
   counter('Counter billing', Icons.point_of_sale_outlined),
-  reports('Reports', Icons.bar_chart_outlined);
+  purchases('Purchases', Icons.local_mall_outlined),
+  cashClose('Cash close', Icons.account_balance_wallet_outlined),
+  reports('Reports', Icons.bar_chart_outlined),
+  growth('Growth', Icons.trending_up),
+  settings('Store settings', Icons.settings_outlined);
 
   const _Section(this.label, this.icon);
   final String label;
@@ -34,7 +49,10 @@ enum _Section {
 }
 
 class AdminScreen extends ConsumerWidget {
-  const AdminScreen({super.key});
+  const AdminScreen({this.growthPanel, this.onlineRefundAction, super.key});
+
+  final Widget Function(bool gujarati)? growthPanel;
+  final Widget Function(BakeryOrder order)? onlineRefundAction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,7 +72,12 @@ class AdminScreen extends ConsumerWidget {
           ),
           data: (user) {
             if (user?.isAdmin == true) {
-              return _AdminConsole(key: ValueKey(user!.id), user: user);
+              return _AdminConsole(
+                key: ValueKey(user!.id),
+                user: user,
+                growthPanel: growthPanel,
+                onlineRefundAction: onlineRefundAction,
+              );
             }
             return Scaffold(
               body: Center(
@@ -117,9 +140,16 @@ class AdminScreen extends ConsumerWidget {
 }
 
 class _AdminConsole extends ConsumerStatefulWidget {
-  const _AdminConsole({required this.user, super.key});
+  const _AdminConsole({
+    required this.user,
+    required this.growthPanel,
+    required this.onlineRefundAction,
+    super.key,
+  });
 
   final BakeryUser user;
+  final Widget Function(bool gujarati)? growthPanel;
+  final Widget Function(BakeryOrder order)? onlineRefundAction;
 
   @override
   ConsumerState<_AdminConsole> createState() => _AdminConsoleState();
@@ -140,6 +170,8 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
       selected: _active,
       copy: copy,
       isDemo: isDemo,
+      storeName: ref.watch(storeNameProvider),
+      showGrowth: widget.growthPanel != null,
       onSelect: (section) {
         if (inDrawer) Navigator.of(context).pop();
         select(section);
@@ -187,8 +219,12 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                 _Section.dashboard => _Dashboard(
                                   copy: copy,
                                   onSelect: select,
+                                  onlineRefundAction: widget.onlineRefundAction,
                                 ),
-                                _Section.orders => _Orders(copy: copy),
+                                _Section.orders => _Orders(
+                                  copy: copy,
+                                  onlineRefundAction: widget.onlineRefundAction,
+                                ),
                                 _Section.products => _Catalogue(copy: copy),
                                 _Section.inventory => _Catalogue(
                                   copy: copy,
@@ -196,7 +232,15 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                 ),
                                 _Section.delivery => _Zones(copy: copy),
                                 _Section.counter => _Counter(copy: copy),
+                                _Section.purchases => _ShopPurchases(
+                                  copy: copy,
+                                ),
+                                _Section.cashClose => _CashDrawer(copy: copy),
                                 _Section.reports => _Reports(copy: copy),
+                                _Section.settings => _ShopSettings(copy: copy),
+                                _Section.growth =>
+                                  widget.growthPanel?.call(_gujarati) ??
+                                      _ConnectOperations(copy: copy),
                               },
                             ],
                           ),
@@ -221,13 +265,16 @@ class _AdminLinks extends StatelessWidget {
     required this.onSelect,
     required this.onShop,
     required this.isDemo,
+    required this.storeName,
+    required this.showGrowth,
   });
 
   final _Section selected;
   final _Copy copy;
   final ValueChanged<_Section> onSelect;
   final VoidCallback onShop;
-  final bool isDemo;
+  final bool isDemo, showGrowth;
+  final String storeName;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -255,7 +302,7 @@ class _AdminLinks extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                bakeryName,
+                storeName,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
@@ -270,7 +317,9 @@ class _AdminLinks extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 24),
-              for (final section in _Section.values)
+              for (final section in _Section.values.where(
+                (section) => showGrowth || section != _Section.growth,
+              ))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: ListTile(
@@ -378,7 +427,11 @@ Color _borderColor(BuildContext context) =>
     : BakeryColors.line;
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.child, this.padding = const EdgeInsets.all(18)});
+  const _Panel({
+    required this.child,
+    this.padding = const EdgeInsets.all(18),
+    super.key,
+  });
 
   final Widget child;
   final EdgeInsetsGeometry padding;

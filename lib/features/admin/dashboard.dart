@@ -1,7 +1,12 @@
 part of 'admin.dart';
 
 class _Dashboard extends ConsumerWidget {
-  const _Dashboard({required this.copy, required this.onSelect});
+  const _Dashboard({
+    required this.copy,
+    required this.onSelect,
+    required this.onlineRefundAction,
+  });
+  final Widget Function(BakeryOrder order)? onlineRefundAction;
 
   final _Copy copy;
   final ValueChanged<_Section> onSelect;
@@ -112,7 +117,12 @@ class _Dashboard extends ConsumerWidget {
                           _OrderTile(
                             order: order,
                             copy: copy,
-                            onTap: () => _showOrder(context, order, copy),
+                            onTap: () => _showOrder(
+                              context,
+                              order,
+                              copy,
+                              onlineRefundAction,
+                            ),
                           ),
                       ],
                     ),
@@ -442,6 +452,11 @@ class _StockAlerts extends ConsumerWidget {
               )
               .toList()
             ..sort((a, b) => a.expiresAt!.compareTo(b.expiresAt!));
+      final now = DateTime.now();
+      final expired = expiry.where(
+        (product) => !product.expiresAt!.isAfter(now),
+      );
+      final soon = expiry.where((product) => product.expiresAt!.isAfter(now));
       return _Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,8 +473,8 @@ class _StockAlerts extends ConsumerWidget {
               ),
             const SizedBox(height: 14),
             _PanelTitle(copy('Expiring stock')),
-            if (expiry.isEmpty) Text(copy('No stock alerts.')),
-            for (final product in expiry.take(4))
+            if (soon.isEmpty) Text(copy('No stock alerts.')),
+            for (final product in soon.take(4))
               ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -467,6 +482,18 @@ class _StockAlerts extends ConsumerWidget {
                 trailing: Text(_dateLabel(product.expiresAt!)),
                 onTap: onTap,
               ),
+            if (expired.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _PanelTitle(copy('Expired stock')),
+              for (final product in expired.take(4))
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(product.name),
+                  trailing: Text(_dateLabel(product.expiresAt!)),
+                  onTap: onTap,
+                ),
+            ],
           ],
         ),
       );

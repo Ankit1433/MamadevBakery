@@ -20,7 +20,8 @@ enum _OrderFilter {
 }
 
 class _Orders extends ConsumerStatefulWidget {
-  const _Orders({required this.copy});
+  const _Orders({required this.copy, required this.onlineRefundAction});
+  final Widget Function(BakeryOrder order)? onlineRefundAction;
   final _Copy copy;
 
   @override
@@ -96,7 +97,12 @@ class _OrdersState extends ConsumerState<_Orders> {
                     _OrderTile(
                       order: shown[index],
                       copy: copy,
-                      onTap: () => _showOrder(context, shown[index], copy),
+                      onTap: () => _showOrder(
+                        context,
+                        shown[index],
+                        copy,
+                        widget.onlineRefundAction,
+                      ),
                     ),
                   ],
                   if (shown.length > _visible)
@@ -171,14 +177,27 @@ class _OrderTile extends StatelessWidget {
   }
 }
 
-Future<void> _showOrder(BuildContext context, BakeryOrder order, _Copy copy) =>
-    _showAdminDialog<void>(
-      context: context,
-      builder: (_) => _OrderDialog(initial: order, copy: copy),
-    );
+Future<void> _showOrder(
+  BuildContext context,
+  BakeryOrder order,
+  _Copy copy,
+  Widget Function(BakeryOrder order)? onlineRefundAction,
+) => _showAdminDialog<void>(
+  context: context,
+  builder: (_) => _OrderDialog(
+    initial: order,
+    copy: copy,
+    onlineRefundAction: onlineRefundAction,
+  ),
+);
 
 class _OrderDialog extends ConsumerStatefulWidget {
-  const _OrderDialog({required this.initial, required this.copy});
+  const _OrderDialog({
+    required this.initial,
+    required this.copy,
+    required this.onlineRefundAction,
+  });
+  final Widget Function(BakeryOrder order)? onlineRefundAction;
 
   final BakeryOrder initial;
   final _Copy copy;
@@ -237,16 +256,31 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
         widget.initial;
     final repository = ref.read(repositoryProvider);
     final theme = Theme.of(context);
-    final allowDelivery =
-        _isOpen(order) &&
-        (order.fulfillment == Fulfillment.delivery ||
-            order.fulfillment == Fulfillment.society);
+    final isDelivery =
+        order.fulfillment == Fulfillment.delivery ||
+        order.fulfillment == Fulfillment.society;
+    final onlinePayment =
+        order.fulfillment != Fulfillment.counter &&
+        order.payment != PaymentMethod.cash;
+    final awaitingCapture = onlinePayment && !order.paid;
+    final onlineRefund =
+        onlinePayment &&
+            order.paid &&
+            (order.status == OrderStatus.delivered ||
+                order.status == OrderStatus.cancelled)
+        ? widget.onlineRefundAction?.call(order)
+        : null;
+    final allowDelivery = isDelivery && _isOpen(order) && !awaitingCapture;
     final allowPayment =
         order.payment == PaymentMethod.cash &&
         !order.paid &&
         order.status != OrderStatus.cancelled &&
         order.status != OrderStatus.refunded;
-    final statusActions = nextOrderStatuses(order);
+    final statusActions = nextOrderStatuses(order).where(
+      (status) =>
+          (!awaitingCapture || status == OrderStatus.cancelled) &&
+          (!onlinePayment || status != OrderStatus.refunded),
+    );
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
@@ -276,6 +310,7 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
                 Text('${copy('Delivery rider')}  ${order.rider}'),
               if (order.courierReference.isNotEmpty)
                 Text('${copy('Courier reference')}  ${order.courierReference}'),
+              if (isDelivery) _DeliveryCostEditor(order: order, copy: copy),
               const Divider(height: 26),
               for (final line in order.lines)
                 _AmountRow('${line.quantity} × ${line.name}', line.total),
@@ -288,11 +323,12 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
               _AmountRow(copy('Order total'), order.quote.total, strong: true),
               const SizedBox(height: 10),
               Text(
-                '${copy(order.payment.label)} · ${copy(order.paid ? 'Paid' : 'Payment due')}',
+                '${copy(order.payment.label)} · ${_paymentLabel(order, copy)}',
               ),
               if (statusActions.isNotEmpty ||
                   allowDelivery ||
-                  allowPayment) ...[
+                  allowPayment ||
+                  onlineRefund != null) ...[
                 const Divider(height: 24),
                 _PanelTitle(copy('Actions')),
                 const SizedBox(height: 8),
@@ -329,6 +365,7 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
                               ),
                         child: Text(_actionLabel(status)),
                       ),
+                    if (onlineRefund != null) onlineRefund,
                     if (allowPayment)
                       OutlinedButton(
                         onPressed: _busy
@@ -391,12 +428,19 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
                 : () => _perform(
                     context,
                     () => Clipboard.setData(
-                      ClipboardData(text: _orderSummary(order, copy)),
+                      ClipboardData(
+                        text: _orderSummary(
+                          order,
+                          copy,
+                          storeName: ref.read(storeNameProvider),
+                        ),
+                      ),
                     ),
                     success: copy('Order summary copied.'),
                   ),
             child: Text(copy('Copy order summary')),
           ),
+          _ReceiptButton(order: order, copy: copy, enabled: !_busy),
           FilledButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
             child: Text(copy('Close')),
@@ -479,8 +523,22 @@ class _AmountRow extends StatelessWidget {
   }
 }
 
-String _orderSummary(BakeryOrder order, _Copy copy) => [
-  bakeryName,
+String _paymentLabel(BakeryOrder order, _Copy copy) => copy(
+  order.status == OrderStatus.refunded
+      ? 'Refunded'
+      : order.paid
+      ? 'Paid'
+      : order.status == OrderStatus.cancelled
+      ? 'Cancelled'
+      : 'Payment due',
+);
+
+String _orderSummary(
+  BakeryOrder order,
+  _Copy copy, {
+  required String storeName,
+}) => [
+  storeName,
   '${_orderNumber(order.id)} · ${_dateTimeLabel(order.createdAt)}',
   _relationLabel(order.fulfillment, copy),
   copy(order.status.label),
@@ -494,5 +552,5 @@ String _orderSummary(BakeryOrder order, _Copy copy) => [
   if (order.quote.discount > 0)
     '${copy('Discount')}  ${money(-order.quote.discount)}',
   '${copy('Total')}  ${money(order.quote.total)}',
-  '${copy(order.payment.label)} · ${copy(order.paid ? 'Paid' : 'Payment due')}',
+  '${copy(order.payment.label)} · ${_paymentLabel(order, copy)}',
 ].join('\n');

@@ -61,6 +61,19 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     if (saved == true && mounted) _refreshProducts(ref);
   }
 
+  Future<void> _import(SupabaseClient client) async {
+    final saved = await _showAdminDialog<bool>(
+      context: context,
+      builder: (_) => _ProductImport(
+        copy: widget.copy,
+        upload: (rows) async {
+          await client.rpc('import_shop_products', params: {'p_rows': rows});
+        },
+      ),
+    );
+    if (saved == true && mounted) _refreshProducts(ref);
+  }
+
   Future<void> _history(Product product) => _showAdminDialog<void>(
     context: context,
     builder: (_) => _StockHistory(product: product, copy: widget.copy),
@@ -71,6 +84,7 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     final copy = widget.copy;
     final inventory = widget.inventory;
     final categories = ref.watch(categoriesProvider);
+    final client = ref.watch(connectedClientProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -89,6 +103,12 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                 label: Text(copy('Refresh stock')),
               ),
             if (!inventory) ...[
+              if (client != null)
+                OutlinedButton.icon(
+                  onPressed: () => _import(client),
+                  icon: const Icon(Icons.upload_file_outlined),
+                  label: Text(copy('Import CSV')),
+                ),
               OutlinedButton.icon(
                 onPressed: () => _category(),
                 icon: const Icon(Icons.create_new_folder_outlined),
@@ -622,7 +642,27 @@ class _ProductEditorState extends State<_ProductEditor> {
                 : null;
           },
         ),
-        _input(_fields['Barcode']!, copy, 'Barcode'),
+        TextFormField(
+          controller: _fields['Barcode'],
+          decoration: InputDecoration(
+            labelText: copy('Barcode'),
+            suffixIcon: _canUseCameraScanner
+                ? IconButton(
+                    tooltip: copy('Scan barcode'),
+                    icon: const Icon(Icons.qr_code_scanner),
+                    onPressed: () async {
+                      final code = await _showAdminDialog<String>(
+                        context: context,
+                        builder: (_) => _CameraBarcodeDialog(copy: copy),
+                      );
+                      if (mounted && code != null) {
+                        _fields['Barcode']!.text = code;
+                      }
+                    },
+                  )
+                : null,
+          ),
+        ),
         for (final label in ['Description', 'Ingredients', 'Allergens'])
           _input(_fields[label]!, copy, label, lines: 2),
         TextFormField(
@@ -831,10 +871,48 @@ class _Zones extends ConsumerWidget {
     DeliveryZone? zone,
   ]) async {
     final repository = ref.read(repositoryProvider);
+    final client = ref.read(connectedClientProvider);
+    int? freeDelivery;
+    if (client != null && zone != null) {
+      final loaded = await _perform(context, () async {
+        final result = await client
+            .from('delivery_zones')
+            .select('free_delivery_threshold')
+            .eq('id', zone.id)
+            .single();
+        freeDelivery = (result['free_delivery_threshold'] as num?)?.toInt();
+      });
+      if (!loaded || !context.mounted) return;
+    }
     final saved = await _showAdminDialog<bool>(
       context: context,
-      builder: (_) =>
-          _ZoneEditor(copy: copy, zone: zone, onSave: repository.saveZone),
+      builder: (_) => _ZoneEditor(
+        copy: copy,
+        zone: zone,
+        freeDelivery: freeDelivery,
+        editFreeDelivery: client != null,
+        onSave: (value, threshold) async {
+          if (client == null) {
+            await repository.saveZone(value);
+          } else {
+            await client.rpc(
+              'save_zone',
+              params: {
+                'p_zone': {
+                  'id': value.id,
+                  'name': value.name,
+                  'minimum': value.minimum,
+                  'fee': value.fee,
+                  'areas': value.areas,
+                  'active': value.active,
+                  'preorder_only': value.preorderOnly,
+                  'free_delivery_threshold': threshold,
+                },
+              },
+            );
+          }
+        },
+      ),
     );
     if (saved == true && context.mounted) {
       ref.invalidate(zonesProvider);
@@ -919,11 +997,15 @@ class _ZoneEditor extends StatefulWidget {
   const _ZoneEditor({
     required this.copy,
     required this.zone,
+    required this.freeDelivery,
+    required this.editFreeDelivery,
     required this.onSave,
   });
   final _Copy copy;
   final DeliveryZone? zone;
-  final Future<void> Function(DeliveryZone) onSave;
+  final int? freeDelivery;
+  final bool editFreeDelivery;
+  final Future<void> Function(DeliveryZone, int?) onSave;
 
   @override
   State<_ZoneEditor> createState() => _ZoneEditorState();
@@ -938,12 +1020,15 @@ class _ZoneEditorState extends State<_ZoneEditor> {
   late final _fee = TextEditingController(
     text: _amountText(widget.zone?.fee ?? 0),
   );
+  late final _freeDelivery = TextEditingController(
+    text: _amountText(widget.freeDelivery),
+  );
   late bool _active = widget.zone?.active ?? true;
   late bool _preorderOnly = widget.zone?.preorderOnly ?? false;
 
   @override
   void dispose() {
-    for (final field in [_name, _areas, _minimum, _fee]) {
+    for (final field in [_name, _areas, _minimum, _fee, _freeDelivery]) {
       field.dispose();
     }
     super.dispose();
@@ -965,12 +1050,28 @@ class _ZoneEditorState extends State<_ZoneEditor> {
           active: _active,
           preorderOnly: _preorderOnly,
         ),
+        _parsePaise(_freeDelivery.text),
       ),
       fields: [
         _input(_name, copy, 'Name', required: true),
         _input(_areas, copy, 'Service areas', required: true, lines: 2),
         _paiseInput(_minimum, copy, 'Minimum order (₹)'),
         _paiseInput(_fee, copy, 'Delivery fee (₹)'),
+        if (widget.editFreeDelivery)
+          TextFormField(
+            controller: _freeDelivery,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: copy('Free delivery threshold (₹)'),
+              helperText: copy('Leave blank to keep the normal fee.'),
+            ),
+            validator: (value) {
+              final input = value?.trim() ?? '';
+              return input.isNotEmpty && _parsePaise(input) == null
+                  ? copy('Enter a valid amount with up to two decimals.')
+                  : null;
+            },
+          ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(copy('Active')),

@@ -10,11 +10,59 @@ class _Counter extends ConsumerStatefulWidget {
 
 class _CounterState extends ConsumerState<_Counter> {
   final _items = <String, int>{};
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   String _query = '';
   String _idempotencyKey = _requestId();
   PaymentMethod _payment = PaymentMethod.cash;
   CheckoutRequest? _confirmedRequest;
   bool _busy = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _addBarcode(
+    String raw,
+    List<Product> products, {
+    bool reportMissing = true,
+  }) {
+    final barcode = raw.trim();
+    if (_busy || barcode.isEmpty) return;
+    final product = products
+        .where((product) => product.barcode == barcode)
+        .firstOrNull;
+    if (product == null && !reportMissing) return;
+    final quantity = product == null ? 0 : _items[product.id] ?? 0;
+    final canAdd =
+        product != null &&
+        product.active &&
+        quantity < math.min(product.stock, 99);
+    if (canAdd) _change(product, quantity + 1);
+    _search.clear();
+    setState(() => _query = '');
+    _searchFocus.requestFocus();
+    final copy = widget.copy;
+    final message = product == null
+        ? copy('Barcode does not match a product.')
+        : canAdd
+        ? '${copy('Added to bill')} · ${product.name}'
+        : copy('No additional stock is available for this item.');
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _scan(List<Product> products) async {
+    final barcode = await _showAdminDialog<String>(
+      context: context,
+      builder: (_) => _CameraBarcodeDialog(copy: widget.copy),
+    );
+    if (mounted && barcode != null) _addBarcode(barcode, products);
+  }
 
   void _change(Product product, int quantity) {
     setState(() {
@@ -95,12 +143,19 @@ class _CounterState extends ConsumerState<_Counter> {
               onPressed: () => _perform(
                 context,
                 () => Clipboard.setData(
-                  ClipboardData(text: _orderSummary(order, copy)),
+                  ClipboardData(
+                    text: _orderSummary(
+                      order,
+                      copy,
+                      storeName: ref.read(storeNameProvider),
+                    ),
+                  ),
                 ),
                 success: copy('Order summary copied.'),
               ),
               child: Text(copy('Copy order summary')),
             ),
+            _ReceiptButton(order: order, copy: copy),
             FilledButton(
               onPressed: () => Navigator.pop(context),
               child: Text(copy('Close')),
@@ -159,12 +214,29 @@ class _CounterState extends ConsumerState<_Counter> {
                     _PanelTitle(copy('Products')),
                     const SizedBox(height: 12),
                     TextField(
+                      controller: _search,
+                      focusNode: _searchFocus,
                       enabled: !_busy,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (value) => _addBarcode(
+                        value,
+                        products,
+                        reportMissing: RegExp(
+                          r'^[0-9]{4,}$',
+                        ).hasMatch(value.trim()),
+                      ),
                       onChanged: (value) =>
                           setState(() => _query = value.toLowerCase().trim()),
                       decoration: InputDecoration(
-                        hintText: copy('Search products'),
+                        hintText: copy('Search products or scan a barcode'),
                         prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _canUseCameraScanner
+                            ? IconButton(
+                                tooltip: copy('Scan barcode'),
+                                onPressed: _busy ? null : () => _scan(products),
+                                icon: const Icon(Icons.qr_code_scanner),
+                              )
+                            : null,
                       ),
                     ),
                     if (matches.isEmpty)
@@ -182,7 +254,8 @@ class _CounterState extends ConsumerState<_Counter> {
                           tooltip: '${copy('Add to bill')} · ${product.name}',
                           onPressed:
                               _busy ||
-                                  (_items[product.id] ?? 0) >= product.stock
+                                  (_items[product.id] ?? 0) >=
+                                      math.min(product.stock, 99)
                               ? null
                               : () => _change(
                                   product,
@@ -338,7 +411,7 @@ class _CounterLine extends StatelessWidget {
                   onChange != null &&
                       item != null &&
                       item.active &&
-                      quantity < item.stock
+                      quantity < math.min(item.stock, 99)
                   ? () => onChange!(quantity + 1)
                   : null,
               icon: const Icon(Icons.add),
@@ -612,6 +685,7 @@ class _ReportsState extends ConsumerState<_Reports> {
                 ],
               ),
             ),
+            _DeliveryReport(copy: copy, start: start, end: today),
           ],
         );
       },

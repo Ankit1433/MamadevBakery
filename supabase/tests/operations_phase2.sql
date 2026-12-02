@@ -67,6 +67,7 @@ declare
   previous jsonb;
   figure jsonb;
   delivery_id uuid;
+  counter_id uuid;
 begin
   supplier_id := public.save_shop_supplier('{"name":"QA Flour Supplier","phone":"9999999999"}');
   if public.list_shop_suppliers() -> 0 ->> 'id' is distinct from supplier_id::text then
@@ -137,12 +138,12 @@ begin
       'payment','cash', 'items',jsonb_build_object(product, 1)));
     raise exception 'Closed storefront accepted an online order.';
   exception when object_not_in_prerequisite_state or insufficient_privilege or invalid_parameter_value then
-    if sqlerrm not ilike '%closed%' and sqlerrm not ilike '%paused%' then
+    if sqlerrm not ilike '%closed%' and sqlerrm not ilike '%paus%' then
       raise;
     end if;
   end;
-  perform public.place_order(jsonb_build_object('fulfillment','counter', 'request_id','ops-counter',
-    'payment','cash', 'items',jsonb_build_object(product, 1)));
+  counter_id := (public.place_order(jsonb_build_object('fulfillment','counter', 'request_id','ops-counter',
+    'payment','cash', 'items',jsonb_build_object(product, 1))) ->> 'id')::uuid;
   movement_id := public.record_shop_cash_movement(movement_request, day, 'out', 300, 'Bank deposit');
   if public.record_shop_cash_movement(movement_request, day, 'out', 300, 'Bank deposit') <> movement_id then
     raise exception 'Cash movement retry generated a second record.';
@@ -167,11 +168,22 @@ begin
     raise exception 'An unexplained cash variance was accepted.';
   exception when invalid_parameter_value then null;
   end;
-  perform public.close_shop_cash_day(gen_random_uuid(), day, 1000, 5680, 'Twenty paise short', closing_id);
+  begin
+    perform public.close_shop_cash_day(gen_random_uuid(), day, 1000, 5680, 'Stale activity', closing_id, 5200);
+    raise exception 'A closing based on stale cash activity was accepted.';
+  exception when serialization_failure then null;
+  end;
+  perform public.close_shop_cash_day(gen_random_uuid(), day, 1000, 5680, 'Twenty paise short', closing_id, 5700);
   previous := public.get_shop_cash_day(day) -> 'closings';
   if jsonb_array_length(previous) <> 2 or (previous -> 0 ->> 'variance')::bigint <> -20
       or (previous -> 1 ->> 'expected_cash')::bigint <> 5200 then
     raise exception 'Cash closing history did not preserve prior figures.';
+  end if;
+
+  perform public.update_order(counter_id, 'refunded');
+  figure := public.get_shop_cash_day(day) -> 'figures';
+  if (figure ->> 'counter_cash')::bigint <> 4500 or (figure ->> 'cash_refunds')::bigint <> 4500 then
+    raise exception 'Cash collection and refund must remain separate after a refund.';
   end if;
 
   perform public.save_storefront_settings('{"name":"QA Bakery","accepting_orders":true}');
@@ -190,6 +202,13 @@ begin
   if (figure ->> 'priced_count')::integer <> 1 or (figure ->> 'contribution')::integer <> -200 then
     raise exception 'Delivery contribution should subtract recorded expenses from the actual fee. Got %', figure;
   end if;
+  perform public.mark_paid(delivery_id);
+  perform public.update_order(delivery_id, 'refunded');
+  figure := public.get_shop_delivery_report(day, day);
+  if (figure ->> 'priced_count')::integer <> 1 or (figure ->> 'contribution')::integer <> -3200 then
+    raise exception 'Refunded delivery must retain its expense without its fee.';
+  end if;
+
 end;
 $$;
 

@@ -110,7 +110,8 @@ end;
 $$;
 
 create function public.close_shop_cash_day(
-  p_request_id uuid, p_day date, p_opening bigint, p_counted bigint, p_note text, p_previous uuid default null
+  p_request_id uuid, p_day date, p_opening bigint, p_counted bigint, p_note text,
+  p_previous uuid default null, p_expected bigint default null
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
@@ -132,7 +133,8 @@ begin
   select * into v_existing from public.cash_closings where request_id = p_request_id;
   if found then
     if (v_existing.business_date, v_existing.opening_cash, v_existing.counted_cash, v_existing.note)
-        is distinct from (p_day, p_opening, p_counted, v_note) then
+        is distinct from (p_day, p_opening, p_counted, v_note)
+      or (p_expected is not null and p_expected is distinct from v_existing.expected_cash) then
       raise exception 'Cash close retry does not match the saved request.' using errcode = '22023';
     end if;
     return v_existing.id;
@@ -145,6 +147,9 @@ begin
   v_figures := bakery_private.cash_figures(p_day);
   v_expected := p_opening + (v_figures ->> 'counter_cash')::bigint + (v_figures ->> 'order_cash')::bigint
     - (v_figures ->> 'cash_refunds')::bigint + (v_figures ->> 'cash_in')::bigint - (v_figures ->> 'cash_out')::bigint;
+  if p_expected is not null and p_expected is distinct from v_expected then
+    raise exception 'Cash activity changed. Reload the cash day before saving.' using errcode = '40001';
+  end if;
   if v_note = '' and (v_expected <> p_counted or v_latest.id is not null) then
     raise exception 'Add a reason for a variance or correction.' using errcode = '22023';
   end if;
@@ -218,14 +223,14 @@ create index order_history_delivered_time_idx on public.order_status_history (at
 
 revoke execute on function bakery_private.cash_figures(date), public.get_shop_cash_day(date),
   public.record_shop_cash_movement(uuid, date, text, bigint, text),
-  public.close_shop_cash_day(uuid, date, bigint, bigint, text, uuid),
+  public.close_shop_cash_day(uuid, date, bigint, bigint, text, uuid, bigint),
   public.record_delivery_cost(uuid, integer), public.get_delivery_cost(uuid),
   public.get_shop_delivery_report(date, date)
 from public, anon, authenticated, service_role;
 
 grant execute on function public.get_shop_cash_day(date),
   public.record_shop_cash_movement(uuid, date, text, bigint, text),
-  public.close_shop_cash_day(uuid, date, bigint, bigint, text, uuid),
+  public.close_shop_cash_day(uuid, date, bigint, bigint, text, uuid, bigint),
   public.record_delivery_cost(uuid, integer), public.get_delivery_cost(uuid),
   public.get_shop_delivery_report(date, date)
 to authenticated;
