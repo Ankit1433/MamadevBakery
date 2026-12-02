@@ -1,0 +1,141 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/models.dart';
+import '../../core/providers.dart';
+
+const growthFlagLabels = {
+  'coupons': 'Coupons',
+  'combos': 'Component combos',
+  'society_delivery': 'Society delivery',
+  'loyalty': 'Loyalty points',
+  'referrals': 'Customer referrals',
+  'recurring_orders': 'Weekly orders',
+  'bulk_orders': 'Special-order requests',
+};
+
+class GrowthFlags {
+  const GrowthFlags([this._values = const {}]);
+
+  factory GrowthFlags.fromJson(Map<String, dynamic> data) => GrowthFlags({
+    for (final key in growthFlagLabels.keys) key: data[key] == true,
+  });
+
+  final Map<String, bool> _values;
+
+  bool operator [](String key) => _values[key] ?? false;
+  bool get coupons => this['coupons'];
+  bool get combos => this['combos'];
+  bool get societyDelivery => this['society_delivery'];
+  bool get loyalty => this['loyalty'];
+  bool get referrals => this['referrals'];
+  bool get recurringOrders => this['recurring_orders'];
+  bool get bulkOrders => this['bulk_orders'];
+  bool get hasCustomerPanel =>
+      loyalty || referrals || recurringOrders || bulkOrders;
+}
+
+class GrowthSlot {
+  const GrowthSlot({
+    required this.id,
+    required this.label,
+    required this.society,
+    required this.remaining,
+  });
+
+  factory GrowthSlot.fromJson(Map<String, dynamic> row) => GrowthSlot(
+    id: growthText(row, 'id'),
+    label: growthText(row, 'label'),
+    society: growthText(row, 'society'),
+    remaining: growthInt(row, 'remaining'),
+  );
+
+  final String id, label, society;
+  final int remaining;
+  bool get isSociety => society.isNotEmpty;
+}
+
+final growthFlagsProvider = FutureProvider<GrowthFlags>((ref) async {
+  final client = ref.watch(connectedClientProvider);
+  if (client == null) return const GrowthFlags();
+  return GrowthFlags.fromJson(growthObject(await client.rpc('growth_flags')));
+});
+
+final growthSlotsProvider = FutureProvider.autoDispose
+    .family<List<GrowthSlot>, String>((ref, zoneId) async {
+      final client = ref.watch(connectedClientProvider);
+      if (client == null || zoneId.isEmpty) return [];
+      final result = await client.rpc(
+        'list_growth_slots',
+        params: {'p_zone_id': zoneId},
+      );
+      return [for (final row in growthList(result)) GrowthSlot.fromJson(row)];
+    });
+
+final growthCustomerDataProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = ref.watch(connectedClientProvider);
+      final user = ref.watch(userProvider).valueOrNull;
+      return client == null || user == null
+          ? {}
+          : growthObject(await client.rpc('growth_customer_data'));
+    });
+
+final growthAdminDataProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = ref.watch(connectedClientProvider);
+      final user = ref.watch(userProvider).valueOrNull;
+      return client == null || user?.isAdmin != true
+          ? {}
+          : growthObject(await client.rpc('growth_admin_data'));
+    });
+
+Map<String, dynamic> growthObject(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : {};
+
+List<Map<String, dynamic>> growthList(Object? value) =>
+    value is List ? value.map(growthObject).toList() : [];
+
+String growthText(Map<String, dynamic> data, String key) =>
+    data[key]?.toString() ?? '';
+
+int growthInt(Map<String, dynamic> data, String key) =>
+    (data[key] as num?)?.toInt() ?? 0;
+
+String growthError(Object error) => switch (error) {
+  PostgrestException(:final message) => message,
+  BakeryException(:final message) => message,
+  _ => 'The bakery service could not save this change. Try again.',
+};
+
+DateTime growthIndiaTime(DateTime value) =>
+    value.toUtc().add(const Duration(hours: 5, minutes: 30));
+
+DateTime growthToday() {
+  final india = growthIndiaTime(DateTime.now());
+  return DateTime(india.year, india.month, india.day);
+}
+
+DateTime growthIndiaInstant(DateTime day, int hour, int minute) => DateTime.utc(
+  day.year,
+  day.month,
+  day.day,
+  hour,
+  minute,
+).subtract(const Duration(hours: 5, minutes: 30));
+
+String growthDate(DateTime value) =>
+    '${value.year}-${value.month.toString().padLeft(2, '0')}-'
+    '${value.day.toString().padLeft(2, '0')}';
+
+const growthEnquiryLabels = {
+  'bulk': 'Bulk order',
+  'office': 'Office snack order',
+  'celebration': 'Celebration order',
+};
+
+const growthEnquiryStatuses = {
+  'pending': 'Pending',
+  'in_progress': 'In progress',
+  'closed': 'Closed',
+};
