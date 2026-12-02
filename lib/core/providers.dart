@@ -59,6 +59,7 @@ class StorefrontSettings {
     this.whatsApp = supportWhatsApp,
     this.address = bakeryLocation,
     this.hours = '',
+    this.expiryAlertDays = 7,
     this.acceptingOrders = true,
   });
 
@@ -74,11 +75,13 @@ class StorefrontSettings {
       address: value('address', bakeryLocation),
       hours: value('hours', ''),
       acceptingOrders: data['accepting_orders'] != false,
+      expiryAlertDays: (data['expiry_alert_days'] as num?)?.toInt() ?? 7,
     );
   }
 
   final String name, whatsApp, address, hours;
   final bool acceptingOrders;
+  final int expiryAlertDays;
 }
 
 final storefrontProvider = FutureProvider<StorefrontSettings>((ref) async {

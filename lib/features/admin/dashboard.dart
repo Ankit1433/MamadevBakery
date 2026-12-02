@@ -438,6 +438,8 @@ class _StockAlerts extends ConsumerWidget {
     retry: () => ref.invalidate(adminProductsProvider),
     copy: copy,
     builder: (products) {
+      final expiryDays =
+          ref.watch(storefrontProvider).valueOrNull?.expiryAlertDays ?? 7;
       final active = products.where((product) => product.active);
       final low = active.where((p) => p.stock <= p.lowStock).toList()
         ..sort((a, b) => a.stock.compareTo(b.stock));
@@ -448,7 +450,7 @@ class _StockAlerts extends ConsumerWidget {
                     p.expiresAt != null &&
                     !_storeDay(
                       p.expiresAt!,
-                    ).isAfter(today.add(const Duration(days: 7))),
+                    ).isAfter(today.add(Duration(days: expiryDays))),
               )
               .toList()
             ..sort((a, b) => a.expiresAt!.compareTo(b.expiresAt!));

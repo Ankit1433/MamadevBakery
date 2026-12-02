@@ -9,6 +9,7 @@ read -r first_buyer second_buyer staff component filler combo first_item second_
 )
 prefix="growth-$first_buyer"
 coupon="RACE${first_buyer:0:8}"
+coupon=${coupon^^}
 zone='30000000-0000-0000-0000-000000000001'
 category='10000000-0000-0000-0000-000000000001'
 flags=$("${psql[@]}" -At -c "select public.growth_flags()")

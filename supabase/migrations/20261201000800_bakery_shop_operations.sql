@@ -223,7 +223,8 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'name', coalesce(value ->> 'name', ''), 'whatsapp', coalesce(value ->> 'whatsapp', ''),
     'address', coalesce(value ->> 'address', ''), 'hours', coalesce(value ->> 'hours', ''),
-    'accepting_orders', coalesce((value ->> 'accepting_orders')::boolean, true)
+    'accepting_orders', coalesce((value ->> 'accepting_orders')::boolean, true),
+    'expiry_alert_days', coalesce((value ->> 'expiry_alert_days')::integer, 7)
   )
   from (select (select value from public.store_settings where key = 'storefront') as value) config;
 $$;
@@ -235,6 +236,7 @@ declare
   v_phone text := trim(coalesce(p_settings ->> 'whatsapp', ''));
   v_address text := trim(coalesce(p_settings ->> 'address', ''));
   v_hours text := trim(coalesce(p_settings ->> 'hours', ''));
+  v_expiry_days integer;
 begin
   perform bakery_private.require_admin();
   if jsonb_typeof(p_settings) is distinct from 'object' or length(v_name) > 120
@@ -243,9 +245,19 @@ begin
       or jsonb_typeof(p_settings -> 'accepting_orders') is distinct from 'boolean' then
     raise exception 'Check the storefront settings and enter an international WhatsApp number using digits.' using errcode = '22023';
   end if;
+  if p_settings ? 'expiry_alert_days' then
+    if jsonb_typeof(p_settings -> 'expiry_alert_days') <> 'number'
+        or (p_settings ->> 'expiry_alert_days') !~ '^([1-9]|[1-8][0-9]|90)$' then
+      raise exception 'Choose an expiry alert window from 1 to 90 days.' using errcode = '22023';
+    end if;
+    v_expiry_days := (p_settings ->> 'expiry_alert_days')::integer;
+  else
+    v_expiry_days := (public.get_storefront_settings() ->> 'expiry_alert_days')::integer;
+  end if;
   insert into public.store_settings (key, value)
   values ('storefront', jsonb_build_object('name', v_name, 'whatsapp', v_phone,
-    'address', v_address, 'hours', v_hours, 'accepting_orders', p_settings -> 'accepting_orders'))
+    'address', v_address, 'hours', v_hours, 'accepting_orders', p_settings -> 'accepting_orders',
+    'expiry_alert_days', v_expiry_days))
   on conflict (key) do update set value = excluded.value;
   perform bakery_private.audit('storefront.settings_saved', null);
 end;

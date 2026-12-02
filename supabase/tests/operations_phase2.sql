@@ -128,8 +128,9 @@ begin
     raise exception 'Import must create inactive items without stock.';
   end if;
 
-  perform public.save_storefront_settings('{"name":"QA Bakery","whatsapp":"919876543210","address":"Surat","hours":"09:00 to 20:00","accepting_orders":false,"staffSecret":"ignored"}');
+  perform public.save_storefront_settings('{"name":"QA Bakery","whatsapp":"919876543210","address":"Surat","hours":"09:00 to 20:00","accepting_orders":false,"expiry_alert_days":14,"staffSecret":"ignored"}');
   if public.get_storefront_settings() ->> 'name' <> 'QA Bakery'
+    or public.get_storefront_settings() ->> 'expiry_alert_days' <> '14'
     or public.get_storefront_settings() ? 'staffSecret' then
     raise exception 'Storefront settings were not projected safely.';
   end if;
@@ -187,6 +188,16 @@ begin
   end if;
 
   perform public.save_storefront_settings('{"name":"QA Bakery","accepting_orders":true}');
+  if public.get_storefront_settings() ->> 'expiry_alert_days' <> '14' then
+    raise exception 'An older storefront save did not preserve the expiry window.';
+  end if;
+  begin
+    perform public.save_storefront_settings('{"accepting_orders":true,"expiry_alert_days":91}');
+    raise exception 'Storefront accepted an invalid expiry alert window.';
+  exception when invalid_parameter_value then
+    null;
+  end;
+
   delivery_id := (public.place_order('{"fulfillment":"delivery","request_id":"ops-delivery","payment":"cash","items":{"20000000-0000-0000-0000-000000000001":5},"address":{"line":"12 Main Road, Udhna Gam, Surat","phone":"9000000001","zone_id":"30000000-0000-0000-0000-000000000001"}}') ->> 'id')::uuid;
   perform public.record_delivery_cost(delivery_id, 3200);
   if public.get_delivery_cost(delivery_id) is distinct from 3200 then

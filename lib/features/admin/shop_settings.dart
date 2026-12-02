@@ -92,11 +92,14 @@ class _StorefrontFormState extends State<_StorefrontForm> {
   late final _address = TextEditingController(text: widget.settings.address);
   late final _whatsApp = TextEditingController(text: widget.settings.whatsApp);
   late final _hours = TextEditingController(text: widget.settings.hours);
+  late final _expiryDays = TextEditingController(
+    text: widget.settings.expiryAlertDays.toString(),
+  );
   late bool _accepting = widget.settings.acceptingOrders;
 
   @override
   void dispose() {
-    for (final field in [_name, _address, _whatsApp, _hours]) {
+    for (final field in [_name, _address, _whatsApp, _hours, _expiryDays]) {
       field.dispose();
     }
     super.dispose();
@@ -114,6 +117,7 @@ class _StorefrontFormState extends State<_StorefrontForm> {
         'whatsapp': _whatsApp.text.trim(),
         'hours': _hours.text.trim(),
         'accepting_orders': _accepting,
+        'expiry_alert_days': int.parse(_expiryDays.text.trim()),
       }),
       fields: [
         _input(_name, copy, 'Bakery name', required: true),
@@ -133,6 +137,17 @@ class _StorefrontFormState extends State<_StorefrontForm> {
           },
         ),
         _input(_hours, copy, 'Published business hours', lines: 3),
+        TextFormField(
+          controller: _expiryDays,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: copy('Expiry alert days')),
+          validator: (value) {
+            final days = int.tryParse(value?.trim() ?? '');
+            return days == null || days < 1 || days > 90
+                ? copy('Enter a number from 1 to 90.')
+                : null;
+          },
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(copy('Accepting online orders')),

@@ -10,7 +10,7 @@ Open the staff console at `/#/admin` on Web or from the app’s account screen. 
 4. Save the invoice. The supply lines, inventory batches and stock movements commit together. An existing invoice number for the same supplier cannot be received again. The same unchanged request can be retried if the response is lost.
 5. Check **Inventory → Stock history** for the receiving entry. Use **Adjust stock** with a reason for any later damage, waste or counting correction.
 
-Use **Overview** to review low, expiring and expired stock. Remove expired or damaged items from sale and record the stock adjustment. Checkout excludes expired batches and uses expiry order when deducting available inventory. Receiving records the actual purchase cost on the invoice. Sales margin uses the product cost recorded at sale time. Update the product’s cost when it changes.
+Use **Overview** to review low, expiring and expired stock. Set the expiry alert window in **Store settings** and edit a product’s low-stock threshold in **Products**. Remove expired or damaged items from sale and record the stock adjustment. Checkout excludes expired batches and uses expiry order when deducting available inventory. Receiving records the actual purchase cost on the invoice. Sales margin uses the product cost recorded at sale time. Update the product’s cost when it changes.
 
 ## Import catalogue products
 

@@ -9,6 +9,9 @@ class _Copy {
 }
 
 const _gujarati = <String, String>{
+  'Expiry alert days': 'સમાપ્તિ ચેતવણીના દિવસો',
+  'Enter a number from 1 to 90.': '૧ થી ૯૦ સુધીની સંખ્યા દાખલ કરો.',
+
   'Overview': 'ઝાંખી',
   'Orders': 'ઓર્ડર',
   'Products': 'ઉત્પાદનો',
