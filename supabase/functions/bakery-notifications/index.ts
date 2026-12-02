@@ -1,3 +1,3 @@
 import { dispatch } from "./handler.ts";
 
-Deno.serve(dispatch);
+Deno.serve((request) => dispatch(request));

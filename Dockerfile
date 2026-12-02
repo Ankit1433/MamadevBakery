@@ -10,7 +10,7 @@ RUN flutter pub get --enforce-lockfile
 COPY lib/ lib/
 COPY assets/ assets/
 COPY web/ web/
-COPY deploy/build-web.dart deploy/
+COPY deploy/build_web.dart deploy/
 
 ARG SUPABASE_URL=""
 ARG SUPABASE_PUBLISHABLE_KEY=""
@@ -26,7 +26,7 @@ ARG BAKERY_FIREBASE_MESSAGING_SENDER_ID=""
 ARG BAKERY_FIREBASE_WEB_API_KEY=""
 ARG BAKERY_FIREBASE_WEB_APP_ID=""
 ARG BAKERY_FIREBASE_WEB_VAPID_KEY=""
-RUN dart deploy/build-web.dart
+RUN dart deploy/build_web.dart
 
 FROM ${NGINX_IMAGE} AS runtime
 COPY --chmod=644 deploy/default.conf /etc/nginx/conf.d/default.conf

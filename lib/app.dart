@@ -6,9 +6,11 @@ import 'core/design.dart';
 import 'core/locale_delegates.dart';
 import 'core/providers.dart';
 import 'core/routes.dart';
-import 'features/admin/admin.dart' deferred as admin;
+import 'admin_entry.dart' deferred as admin;
 import 'features/customer/customer.dart';
 import 'features/customer/localization.dart';
+import 'features/growth/customer_panel.dart';
+import 'features/payments/payment_actions.dart';
 
 class SmartBakeryApp extends ConsumerStatefulWidget {
   const SmartBakeryApp({super.key});
@@ -45,7 +47,8 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
           ),
           GoRoute(
             path: BakeryRoutes.profile,
-            builder: (context, state) => const ProfileScreen(),
+            builder: (context, state) =>
+                const ProfileScreen(growthPanel: GrowthCustomerPanel()),
           ),
           GoRoute(
             path: '/product/:id',
@@ -54,8 +57,11 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
           ),
           GoRoute(
             path: '/orders/:id',
-            builder: (context, state) =>
-                OrderScreen(id: state.pathParameters['id']!),
+            builder: (context, state) => OrderScreen(
+              id: state.pathParameters['id']!,
+              onlinePaymentAction: (order) =>
+                  ResumeOnlinePaymentButton(order: order),
+            ),
           ),
         ],
       ),
@@ -128,7 +134,7 @@ class _AdminRouteState extends State<_AdminRoute> {
         );
       }
       if (snapshot.connectionState == ConnectionState.done) {
-        return admin.AdminScreen();
+        return admin.buildAdminEntry();
       }
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     },

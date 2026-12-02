@@ -12,6 +12,7 @@ type Delivery = {
   token: string;
   language: Language;
   order_id: string;
+  order_status: string;
   notification_id: string;
 };
 
@@ -34,6 +35,51 @@ const copy: Record<Language, { title: string; body: string }> = {
     body: "ऑर्डर देखने के लिए बेकरी ऐप खोलें।",
   },
 };
+
+const statusBodies: Record<string, [string, string, string]> = {
+  placed: [
+    "Your order was placed.",
+    "તમારો ઓર્ડર નોંધાયો છે.",
+    "आपका ऑर्डर दर्ज हो गया है।",
+  ],
+  confirmed: [
+    "The bakery confirmed your order.",
+    "બેકરીએ તમારો ઓર્ડર સ્વીકાર્યો છે.",
+    "बेकरी ने आपका ऑर्डर स्वीकार कर लिया है।",
+  ],
+  preparing: [
+    "The bakery is preparing your order.",
+    "બેકરી તમારો ઓર્ડર તૈયાર કરી રહી છે.",
+    "बेकरी आपका ऑर्डर तैयार कर रही है।",
+  ],
+  ready_for_pickup: [
+    "Your order is ready for pickup.",
+    "તમારો ઓર્ડર લેવા તૈયાર છે.",
+    "आपका ऑर्डर लेने के लिए तैयार है।",
+  ],
+  out_for_delivery: [
+    "Your order is on the way.",
+    "તમારો ઓર્ડર રસ્તામાં છે.",
+    "आपका ऑर्डर रास्ते में है।",
+  ],
+  delivered: [
+    "Your order is complete.",
+    "તમારો ઓર્ડર પૂર્ણ થયો છે.",
+    "आपका ऑर्डर पूरा हो गया है।",
+  ],
+};
+function notificationCopy(delivery: Delivery) {
+  const localized = copy[delivery.language] ?? copy.en;
+  const index = delivery.language === "gu"
+    ? 1
+    : delivery.language === "hi"
+    ? 2
+    : 0;
+  return {
+    ...localized,
+    body: statusBodies[delivery.order_status]?.[index] ?? localized.body,
+  };
+}
 
 const encoder = new TextEncoder();
 const oauthUrl = "https://oauth2.googleapis.com/token";
@@ -67,7 +113,10 @@ function readAccount(raw: string): Account {
   return account as Account;
 }
 
-async function accessToken(account: Account): Promise<string> {
+async function accessToken(
+  account: Account,
+  transport: typeof fetch,
+): Promise<string> {
   const pem = account.private_key
     .replace("-----BEGIN PRIVATE KEY-----", "")
     .replace("-----END PRIVATE KEY-----", "").replaceAll(/\s/g, "");
@@ -95,7 +144,7 @@ async function accessToken(account: Account): Promise<string> {
     key,
     encoder.encode(unsigned),
   );
-  const response = await fetch(oauthUrl, {
+  const response = await transport(oauthUrl, {
     method: "POST",
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
@@ -126,10 +175,11 @@ async function send(
   account: Account,
   bearer: string,
   appUrl: string,
+  transport: typeof fetch,
 ): Promise<Result> {
   try {
     const link = appLink(appUrl, delivery.order_id);
-    const response = await fetch(
+    const response = await transport(
       `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
       {
         method: "POST",
@@ -141,7 +191,7 @@ async function send(
         body: JSON.stringify({
           message: {
             token: delivery.token,
-            notification: copy[delivery.language] ?? copy.en,
+            notification: notificationCopy(delivery),
             data: { notification_id: delivery.notification_id },
             android: { notification: { tag: delivery.notification_id } },
             apns: { headers: { "apns-collapse-id": delivery.notification_id } },
@@ -177,9 +227,13 @@ async function send(
   }
 }
 
-export async function dispatch(request: Request): Promise<Response> {
+export async function dispatch(
+  request: Request,
+  environment = (key: string) => Deno.env.get(key),
+  transport: typeof fetch = fetch,
+): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405 });
-  const secret = Deno.env.get("BAKERY_NOTIFICATION_WORKER_SECRET") ?? "";
+  const secret = environment("BAKERY_NOTIFICATION_WORKER_SECRET") ?? "";
   const supplied = request.headers.get("x-bakery-notification-secret") ?? "";
   if (
     secret.length < 32 || supplied.length > 256 ||
@@ -188,10 +242,10 @@ export async function dispatch(request: Request): Promise<Response> {
     return new Response(null, { status: 401 });
   }
 
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-  const accountJson = Deno.env.get("BAKERY_FCM_SERVICE_ACCOUNT") ?? "";
-  const appUrl = Deno.env.get("BAKERY_NOTIFICATION_APP_URL") ?? "";
+  const serviceKey = environment("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const supabaseUrl = environment("SUPABASE_URL") ?? "";
+  const accountJson = environment("BAKERY_FCM_SERVICE_ACCOUNT") ?? "";
+  const appUrl = environment("BAKERY_NOTIFICATION_APP_URL") ?? "";
   if (!serviceKey || !supabaseUrl || !accountJson) {
     return Response.json({ error: "Messaging is not configured" }, {
       status: 503,
@@ -199,7 +253,7 @@ export async function dispatch(request: Request): Promise<Response> {
   }
 
   const rpc = async <T>(name: string, params: object): Promise<T> => {
-    const response = await fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+    const response = await transport(`${supabaseUrl}/rest/v1/rpc/${name}`, {
       method: "POST",
       headers: {
         apikey: serviceKey,
@@ -222,7 +276,7 @@ export async function dispatch(request: Request): Promise<Response> {
     );
     if (deliveries.length === 0) return Response.json({ processed: 0 });
 
-    const bearer = await accessToken(account).catch(() => null);
+    const bearer = await accessToken(account, transport).catch(() => null);
     let processed = 0;
     for (let offset = 0; offset < deliveries.length; offset += 5) {
       await Promise.all(
@@ -238,7 +292,7 @@ export async function dispatch(request: Request): Promise<Response> {
           );
           if (!active) return;
           const result: Result = bearer
-            ? await send(delivery, account, bearer, appUrl)
+            ? await send(delivery, account, bearer, appUrl, transport)
             : { outcome: "retry", detail: "FCM_AUTHORIZATION" };
           if (
             await rpc<boolean>("finish_bakery_notification_delivery", {

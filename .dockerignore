@@ -9,7 +9,7 @@
 !web/
 !web/**
 !deploy/
-!deploy/build-web.dart
+!deploy/build_web.dart
 !deploy/default.conf
 !build/
 build/*

@@ -114,10 +114,12 @@ class GatewayPayments {
     if (id is! String || !_idPattern.hasMatch(id)) {
       throw const BakeryException('The online order could not be verified.');
     }
-    if (state == 'paid')
+    if (state == 'paid') {
       return GatewayHandoff(id, GatewayHandoffState.paid, null);
-    if (state == 'pending')
+    }
+    if (state == 'pending') {
       return GatewayHandoff(id, GatewayHandoffState.pending, null);
+    }
     final value = data['checkout_url'];
     final url = value is String ? Uri.tryParse(value) : null;
     if (state != 'ready' ||
@@ -168,8 +170,9 @@ class _ResumeOnlinePaymentButtonState
           break;
       }
     } on BakeryException catch (error) {
-      if (error is PaymentReservationClosed && mounted)
+      if (error is PaymentReservationClosed && mounted) {
         ref.invalidate(ordersProvider);
+      }
       _show(error.message);
     } catch (_) {
       _show('Could not resume payment. Please try again.');

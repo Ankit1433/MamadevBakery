@@ -44,32 +44,38 @@ Register a test account in the app, open the confirmation email in the local mai
 
 `BAKERY_NAME` sets the in-app brand. `BAKERY_WHATSAPP` takes an international phone number containing only digits, including the country code. Client build values are public. Service-role keys and payment secrets belong in server-side configuration.
 
-## Build and deploy
+## Phase 2 features
+
+- Customers can choose English, Gujarati or Hindi, install the storefront as a PWA, and opt in to order push notifications after the provider is configured. The account and order pages link to the shop’s configured WhatsApp number.
+- Cash pickup, local delivery and counter billing are available. Connected stores can configure coupons, component-based combos, society slots, free delivery, loyalty and referrals. Customers can submit weekly cash plans and enquiries for bulk, office or celebration orders. Staff approve and review those requests.
+- The staff console supports barcode lookup and optional mobile camera scanning, receipt PDFs, suppliers and purchases, inactive product CSV import, cash closing, delivery contribution and public storefront settings.
+- Razorpay adds online checkout, payment reservations, retries and reconciliation, with refund requests for eligible orders. Online payments and push ship behind flags. Outbound services need staging credentials and an acceptance pass before activation.
+
+## Build and verify
 
 ```sh
+flutter pub get --enforce-lockfile
 flutter analyze
 flutter test
-flutter build web --no-web-resources-cdn
+scripts/qa/db-docker.sh --verify-restore
+REQUIRE_CONNECTED_BACKEND=false dart deploy/build_web.dart
 scripts/qa/web-budget.sh
-flutter build appbundle
 ```
 
-Pass the same public `--dart-define` values from your run command to the build commands for a connected deployment. Serve `build/web` over HTTPS from static hosting. Web routes use URL fragments so direct links work with ordinary static hosting. To publish under a subpath, pass a matching `--base-href` with a trailing slash. Locally, serve a built demo with `python3 -m http.server 3000 --directory build/web`.
-
-For Android distribution, set the intended app ID and configure release signing in the Android project before uploading an app bundle. For iOS, use macOS with Xcode, set the bundle ID and signing team, then run `flutter build ipa` with the public client settings. Configure the confirmation email redirect to your deployed web URL in Supabase Auth. Customers can then return to the mobile app and sign in after confirming.
-
-For the hosted backend, run `supabase link --project-ref YOUR_PROJECT_REF` and `supabase db push`. Set up the real product catalogue, delivery zones and admin accounts before customer use. Local migrations and seed are included. Sample catalogue photography and delivery areas are illustrative.
+The commands above build a demo Web release. For a connected Web build, export the public settings from `.env` and set `REQUIRE_CONNECTED_BACKEND=true`. The build helper validates the client credentials and writes provider configuration files only for enabled features. Android and iOS release builds use their own signing credentials. Follow the platform and container setup instructions for distribution. [Deployment guide](docs/DEPLOYMENT.md)
 
 ## Delivery, stock and payments
 
-Admin zone rules set covered neighbourhood phrases, minimum order values and delivery fees. Checkout validates locality eligibility and the order minimum on the server. Staff verify the destination before dispatch and assign a rider or record an external booking reference. The normal delivery time is a customer preference. Society scheduling requires configured slots.
+Supabase applies the locality, basket minimum, promotion, available stock and capacity rules at checkout. Orders and counter sales share inventory transactions. Online reservations hold stock until payment settles or the reconciliation job releases it. Paid orders and refunds use provider-verified amounts.
 
-Supabase calculates prices and deducts unexpired batches in one transaction. Counter billing uses the same stock transaction. A cancelled order restores its allocations. A staff member records cash collection independently of fulfillment, and records a manual refund after returning funds. In the local demo, one running app instance serializes changes to its own data.
+Stock receiving records invoice costs. Sales margin uses the product cost stored on each order line. Delivery contribution uses the recorded rider or courier expense, and cash close uses the collection and refund timestamps for the Surat business day.
 
-Cash checkout and manual dispatch are ready for the MVP. The schema provides foundations for coupons, combo components, loyalty, recurring orders, bulk orders and notifications. Coupons remain off by default and require both the database flag and the Flutter build flag. The signed Razorpay capture receiver is disabled by default. Online payment still needs gateway order creation, checkout UI and gateway testing. FCM, automated courier booking, barcode scanning and advanced reporting remain future work.
+Local demo mode retains the sample catalogue, cash checkout and counter workflows. Connected workflows require a migrated Supabase project. [Backend setup](supabase/README.md)
 
 ## Project and checks
 
 - [Contributor guide](AGENTS.md) describes shared contracts and workstream ownership.
 - [Implementation tracker](docs/PROGRESS.md) records integration and verification.
 - [QA guide](docs/QA.md) has browser, database and performance commands.
+- [Shop operations](docs/OPERATIONS.md) covers daily work.
+- [Production launch checklist](docs/LAUNCH_CHECKLIST.md) lists approvals, credentials and release checks.

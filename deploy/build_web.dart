@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../lib/core/runtime_config.dart';
+import 'package:smart_bakery/core/runtime_config.dart';
 
 Future<void> main() async {
   final environment = Platform.environment;
@@ -57,6 +57,24 @@ Future<void> main() async {
     ])
       name: setting(name),
   };
+  final push = flags['ENABLE_PUSH_NOTIFICATIONS'] == 'true';
+  final firebase = {
+    'apiKey': publicSettings['BAKERY_FIREBASE_WEB_API_KEY']!,
+    'projectId': publicSettings['BAKERY_FIREBASE_PROJECT_ID']!,
+    'messagingSenderId': publicSettings['BAKERY_FIREBASE_MESSAGING_SENDER_ID']!,
+    'appId': publicSettings['BAKERY_FIREBASE_WEB_APP_ID']!,
+  };
+  if (push &&
+      (backend.isDemo ||
+          firebase.values.any((value) => value.isEmpty) ||
+          publicSettings['BAKERY_FIREBASE_WEB_VAPID_KEY']!.isEmpty)) {
+    stderr.writeln(
+      'Web push needs a connected store and public Firebase configuration.',
+    );
+    exitCode = 64;
+    return;
+  }
+
   final process = await Process.start('flutter', [
     'build',
     'web',
@@ -68,6 +86,20 @@ Future<void> main() async {
       '--dart-define=${entry.key}=${entry.value}',
   ], mode: ProcessStartMode.inheritStdio);
   exitCode = await process.exitCode;
+  if (exitCode == 0) {
+    final config = File('build/web/bakery-firebase-config.js');
+    if (push) {
+      await config.writeAsString(
+        'self.bakeryFirebaseConfig = ${jsonEncode(firebase)};\n',
+      );
+    } else if (await config.exists()) {
+      await config.delete();
+    }
+  }
+  final gatewayConfig = File('build/web/razorpay-public-config.json');
+  if (exitCode == 0 && !payments && await gatewayConfig.exists()) {
+    await gatewayConfig.delete();
+  }
   if (exitCode == 0 && payments) {
     final api = Uri.parse(backend.url);
     final endpoint = api.replace(
@@ -78,8 +110,8 @@ Future<void> main() async {
         'razorpay-checkout',
       ],
     );
-    await File(
-      'build/web/razorpay-public-config.json',
-    ).writeAsString('${jsonEncode({'api_url': endpoint.toString()})}\n');
+    await gatewayConfig.writeAsString(
+      '${jsonEncode({'api_url': endpoint.toString()})}\n',
+    );
   }
 }

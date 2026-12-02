@@ -31,7 +31,7 @@ jobs:
       - run: flutter test --no-pub --reporter expanded
       - name: Build and check the demo release
         run: |
-          REQUIRE_CONNECTED_BACKEND=false dart deploy/build-web.dart
+          REQUIRE_CONNECTED_BACKEND=false dart deploy/build_web.dart
           scripts/qa/web-budget.sh
           docker buildx build --load --target prebuilt -t bakery-web:qa .
           scripts/qa/web-docker-smoke.sh bakery-web:qa

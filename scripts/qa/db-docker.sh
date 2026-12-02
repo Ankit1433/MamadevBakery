@@ -46,6 +46,7 @@ done
 "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <"$root/supabase/seed.sql"
 
 "$root/scripts/qa/db-regression.sh"
+"$root/supabase/tests/growth_concurrency.sh"
 
 if "$verify_restore"; then
   "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <<'SQL'

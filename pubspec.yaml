@@ -16,6 +16,8 @@ dependencies:
   firebase_messaging: ^16.7.1
   mobile_scanner: ^7.5.0
   pdf: ^3.12.0
+  # Keep PDF image decoding compatible with the current archive release.
+  image: 4.8.0
   web: ^1.1.1
   cupertino_icons: ^1.0.8
   flutter_riverpod: ^2.6.1

@@ -18,15 +18,15 @@
 
 ## Payments
 
-- [ ] Provision the Razorpay test account, test key ID and secret, and a test webhook signing secret. Configure the storefront, checkout and callback HTTPS URLs.
+- [ ] Provision the Razorpay test account, test key ID and secret, and a test webhook signing secret. Configure the storefront, checkout and callback HTTPS URLs. Use the provider build helper or generate the public checkout JSON using the sample.
 - [ ] Test checkout success, customer cancellation, a failed attempt, retry before expiry, invalid signatures, expired reservations, reconciliation after an interrupted browser session and refunds.
-- [ ] Protect and schedule the reconciliation endpoint with its own secret. Monitor gateway captures and refunds that still need staff review.
+- [ ] Protect the reconciliation endpoint with `RAZORPAY_RECONCILE_SECRET` and schedule it every minute. Monitor gateway captures and refunds that still need staff review.
 - [ ] Keep the production payment flag disabled until the test evidence is accepted. Request separate approval before using live keys, publishing a production webhook or making any live transaction.
 
 ## Customer notifications
 
-- [ ] Configure the Firebase project and app identifiers for each supported platform. Store the delivery service credential only in the Edge Function secret store.
-- [ ] For iOS push, configure the Apple signing team and APNs key or certificate in Firebase. For Web push, configure the HTTPS origin, service worker, and public VAPID key if supported.
+- [ ] Configure the Firebase project and app identifiers for each supported platform. Set `BAKERY_FCM_SERVICE_ACCOUNT` and `BAKERY_NOTIFICATION_WORKER_SECRET` in the Edge Function secret store. Set `BAKERY_NOTIFICATION_APP_URL` to the storefront HTTPS origin if push messages should link to orders.
+- [ ] For iOS push, configure the Apple signing team and APNs key or certificate in Firebase. For Web push, configure the HTTPS origin, service worker, and public VAPID key.
 - [ ] Exercise opt-in, opt-out, sign-out, token rotation and all supported order status messages on actual devices. Confirm the WhatsApp number belongs to the shop.
 
 ## Shop and builds
@@ -42,3 +42,16 @@
 - [ ] Set backup retention, error and queue alerts, and the named operator who can pause checkout or restore service. Verify that a backup can actually be restored.
 - [ ] Review unresolved feature and verification entries in the implementation tracker. Enable only the features that passed staging acceptance.
 - [ ] Obtain explicit approval for the public launch and any charge or live transaction.
+
+## External credentials and operator inputs
+
+| Service | Required for |
+| --- | --- |
+| Supabase project reference, HTTPS API URL, publishable key and authorised database and administration access | Staging and production, migrations and staff provisioning |
+| Supabase Auth SMTP credentials and sender domain | Production confirmation and account recovery |
+| Razorpay merchant account, test key pair, webhook secret, scheduler secret, and registered HTTPS URLs | Staging checkout, expiry and refund verification. Live-mode keys require a separate approved activation |
+| Firebase app IDs, public API keys, project and sender IDs, public Web VAPID key, service-account JSON and dedicated worker secret | Push opt-in and approved provider delivery |
+| Apple signing team, distribution certificate and profile, and APNs key for push | iOS build signing and push delivery |
+| Permanent Android application ID and Play upload signing keystore | Signed APK and AAB distribution |
+| Hosting account or existing OCI instance, DNS domain and TLS provisioning access | Approved public hosting |
+| Protected backup location with recovery access | Scheduled backup and an operator-run recovery drill |

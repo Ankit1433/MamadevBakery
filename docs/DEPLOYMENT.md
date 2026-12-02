@@ -19,7 +19,7 @@ set -a
 . ./.env
 set +a
 flutter pub get --enforce-lockfile
-dart deploy/build-web.dart
+dart deploy/build_web.dart
 scripts/qa/web-budget.sh
 ```
 
@@ -95,7 +95,7 @@ Schedule a POST to the checkout Edge URL with JSON body `{"action":"reconcile"}`
 
 ## Firebase Cloud Messaging
 
-Register the platforms used by the bakery in a Firebase project. Add the matching public values from [.env.example](../.env.example), including the public VAPID key for Web. On iOS set the Push Notifications capability and install a valid APNs key in Firebase. On Android, match the registered app identity to the final Gradle application ID. The browser needs HTTPS and a service worker served from the storefront origin.
+Register the platforms used by the bakery in a Firebase project. Add the matching public values from [.env.example](../.env.example), including the public VAPID key for Web. On iOS set the Push Notifications capability and install a valid APNs key in Firebase. On Android, match the registered app identity to the final Gradle application ID. The browser needs HTTPS and a service worker served from the storefront origin. The Web build helper writes `bakery-firebase-config.js` when push is enabled. For a manual Flutter build, fill the public values in `web/bakery-firebase-config.example.js` and save it as `bakery-firebase-config.js` beside the deployed worker.
 
 Set the private `BAKERY_NOTIFICATION_WORKER_SECRET` and `BAKERY_FCM_SERVICE_ACCOUNT` in the notification Edge Function environment. `BAKERY_NOTIFICATION_APP_URL` optionally supplies the storefront URL for notification links. Store the service-account JSON as one environment value. Deploy and schedule the worker using the backend's documented endpoint and header. Verify permission handling, opt-in, unsubscribe, device-token cleanup and actual delivery in staging before enabling live push.
 

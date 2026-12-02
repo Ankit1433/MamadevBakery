@@ -101,8 +101,9 @@ String _displayIndia(String value) {
 DateTime? _parseIndia(String value) {
   if (!RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$').hasMatch(value)) return null;
   final instant = DateTime.tryParse('${value.replaceFirst(' ', 'T')}:00+05:30');
-  if (instant == null || _displayIndia(instant.toIso8601String()) != value)
+  if (instant == null || _displayIndia(instant.toIso8601String()) != value) {
     return null;
+  }
   return instant;
 }
 

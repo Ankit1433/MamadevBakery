@@ -5,7 +5,7 @@ Run local checks from the project root after fetching dependencies.
 ```sh
 flutter analyze
 flutter test
-REQUIRE_CONNECTED_BACKEND=false dart deploy/build-web.dart
+REQUIRE_CONNECTED_BACKEND=false dart deploy/build_web.dart
 scripts/qa/web-budget.sh
 ```
 
