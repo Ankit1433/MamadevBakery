@@ -13,6 +13,12 @@ Mamadev Bakery is a Flutter storefront and staff dashboard for a family bakery a
 
 **Project status** · The local demo runs with sample data. The [implementation tracker](docs/PROGRESS.md) records verified web and database workflows. See the [launch checklist](docs/LAUNCH_CHECKLIST.md) for hosted validation and platform release requirements.
 
+## Storefront screenshots
+
+| Home | Categories | Product grid |
+| --- | --- | --- |
+| <img src="docs/screenshots/home.jpg" alt="Bakery home screen with pickup and local delivery options" width="210"> | <img src="docs/screenshots/categories.jpg" alt="Catalogue search and product category filters" width="210"> | <img src="docs/screenshots/products.jpg" alt="Product grid with photos, prices, and Add buttons" width="210"> |
+
 ## Run the local demo
 
 Install stable Flutter 3.41.6 or later and Chrome. Clone the repository and run the demo.
