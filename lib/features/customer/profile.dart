@@ -6,11 +6,16 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../notifications/notification_widgets.dart';
+import '../notifications/push.dart';
 import 'addresses.dart';
+import 'install_tile.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 class ProfileScreen extends ConsumerWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.growthPanel});
+  final Widget? growthPanel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -20,7 +25,9 @@ class ProfileScreen extends ConsumerWidget {
     return CustomerPage(
       width: 800,
       children: [
-        const PageHeading('Your profile'),
+        PageHeading(cx(context, 'Your profile')),
+        const _CustomerLanguagePicker(),
+        const SizedBox(height: 14),
         user.when(
           data: (account) => account == null
               ? _SignInForm(checkout: checkout)
@@ -29,7 +36,58 @@ class ProfileScreen extends ConsumerWidget {
           error: (error, _) =>
               CustomerError(error, retry: () => ref.invalidate(userProvider)),
         ),
+        if (user.valueOrNull != null && growthPanel != null) ...[
+          const SizedBox(height: 14),
+          growthPanel!,
+        ],
+        const SizedBox(height: 14),
+        const BakeryInstallTile(),
+        if (hasWhatsAppSupport(ref.watch(storeWhatsAppProvider))) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: () => contactBakery(
+                context,
+                number: ref.read(storeWhatsAppProvider),
+              ),
+              icon: const Icon(Icons.chat_outlined),
+              label: Text(cx(context, 'WhatsApp support')),
+            ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _CustomerLanguagePicker extends ConsumerWidget {
+  const _CustomerLanguagePicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(customerLocaleProvider);
+    const labels = ['English', 'ગુજરાતી', 'हिन्दी'];
+    return BakeryPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text(
+            cx(context, 'Language'),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          for (final entry in customerLocales.indexed)
+            ChoiceChip(
+              key: ValueKey('customer-language-${entry.$2.languageCode}'),
+              label: Text(labels[entry.$1]),
+              selected: selected == entry.$2,
+              onSelected: (_) =>
+                  ref.read(customerLocaleProvider.notifier).setLocale(entry.$2),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -90,8 +148,10 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
       } else {
         setState(() {
           _failed = false;
-          _message =
-              'Check your email for the confirmation link, then sign in.';
+          _message = cx(
+            context,
+            'Check your email for the confirmation link, then sign in.',
+          );
           _creating = false;
         });
       }
@@ -99,7 +159,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
       if (!mounted) return;
       setState(() {
         _failed = true;
-        _message = errorText(error);
+        _message = cx(context, errorText(error));
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -114,7 +174,9 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            _creating ? 'Create your account' : 'Sign in',
+            _creating
+                ? cx(context, 'Create your account')
+                : cx(context, 'Sign in'),
             style: Theme.of(
               context,
             ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
@@ -122,8 +184,14 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
           const SizedBox(height: 5),
           Text(
             demo
-                ? 'Demo mode uses sample accounts and stores orders on this device.'
-                : 'Access your saved addresses and track your orders.',
+                ? cx(
+                    context,
+                    'Demo mode uses sample accounts and stores orders on this device.',
+                  )
+                : cx(
+                    context,
+                    'Access your saved addresses and track your orders.',
+                  ),
             style: TextStyle(color: mutedColor(context)),
           ),
           const SizedBox(height: 16),
@@ -132,7 +200,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
               key: const ValueKey('demo-customer'),
               onPressed: _busy ? null : () => _submit(demo: true),
               icon: const Icon(Icons.person_outline),
-              label: const Text('Use demo customer'),
+              label: Text(cx(context, 'Use demo customer')),
             ),
             if (!widget.checkout) ...[
               const SizedBox(height: 8),
@@ -142,7 +210,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                     ? null
                     : () => _submit(demo: true, admin: true),
                 icon: const Icon(Icons.store_outlined),
-                label: const Text('Use demo admin'),
+                label: Text(cx(context, 'Use demo admin')),
               ),
             ],
           ] else
@@ -159,12 +227,12 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                         maxLength: 80,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.name],
-                        decoration: const InputDecoration(
-                          labelText: 'Name',
+                        decoration: InputDecoration(
+                          labelText: cx(context, 'Name'),
                           counterText: '',
                         ),
                         validator: (value) => (value?.trim().isEmpty ?? true)
-                            ? 'Enter your name.'
+                            ? cx(context, 'Enter your name.')
                             : null,
                       ),
                       const SizedBox(height: 12),
@@ -176,15 +244,15 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
+                      decoration: InputDecoration(
+                        labelText: cx(context, 'Email'),
                         counterText: '',
                       ),
                       validator: (value) =>
                           !RegExp(
                             r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
                           ).hasMatch(value?.trim() ?? '')
-                          ? 'Enter a valid email address.'
+                          ? cx(context, 'Enter a valid email address.')
                           : null,
                     ),
                     const SizedBox(height: 12),
@@ -200,13 +268,13 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: cx(context, 'Password'),
                         suffixIcon: IconButton(
                           onPressed: () =>
                               setState(() => _hidePassword = !_hidePassword),
                           tooltip: _hidePassword
-                              ? 'Show password'
-                              : 'Hide password',
+                              ? cx(context, 'Show password')
+                              : cx(context, 'Hide password'),
                           icon: Icon(
                             _hidePassword
                                 ? Icons.visibility_outlined
@@ -216,10 +284,10 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
-                          return 'Enter your password.';
+                          return cx(context, 'Enter your password.');
                         }
                         if (_creating && value.length < 8) {
-                          return 'Use at least 8 characters.';
+                          return cx(context, 'Use at least 8 characters.');
                         }
                         return null;
                       },
@@ -228,7 +296,11 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                     FilledButton(
                       key: const ValueKey('profile-submit'),
                       onPressed: _busy ? null : _submit,
-                      child: Text(_creating ? 'Create account' : 'Sign in'),
+                      child: Text(
+                        _creating
+                            ? cx(context, 'Create account')
+                            : cx(context, 'Sign in'),
+                      ),
                     ),
                     TextButton(
                       onPressed: _busy
@@ -239,8 +311,8 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                             }),
                       child: Text(
                         _creating
-                            ? 'I already have an account'
-                            : 'Create an account',
+                            ? cx(context, 'I already have an account')
+                            : cx(context, 'Create an account'),
                       ),
                     ),
                   ],
@@ -284,6 +356,9 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
   Future<void> _signOut() async {
     setState(() => _signingOut = true);
     try {
+      final push = ref.read(pushServiceProvider);
+      if (push != null) await push.disableForSignOut(widget.account.id);
+      if (!mounted) return;
       await ref.read(repositoryProvider).signOut();
       if (mounted) context.go(BakeryRoutes.profile);
     } catch (error) {
@@ -297,16 +372,20 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove saved address?'),
-        content: Text('Remove ${address.label} from your saved addresses.'),
+        title: Text(cx(context, 'Remove saved address?')),
+        content: Text(
+          cx(context, 'Remove {name} from your saved addresses.', {
+            'name': address.label,
+          }),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(cx(context, 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+            child: Text(cx(context, 'Remove')),
           ),
         ],
       ),
@@ -337,7 +416,9 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
                 contentPadding: EdgeInsets.zero,
                 leading: const CircleAvatar(child: Icon(Icons.person_outline)),
                 title: Text(
-                  user.name.isEmpty ? 'Bakery customer' : user.name,
+                  user.name.isEmpty
+                      ? cx(context, 'Bakery customer')
+                      : user.name,
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 subtitle: Text(user.email),
@@ -350,18 +431,22 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
                   if (widget.checkout)
                     FilledButton(
                       onPressed: () => _returnToCheckout(context),
-                      child: const Text('Return to checkout'),
+                      child: Text(cx(context, 'Return to checkout')),
                     ),
                   if (user.isAdmin)
                     FilledButton.icon(
                       onPressed: () => context.go(BakeryRoutes.admin),
                       icon: const Icon(Icons.dashboard_outlined),
-                      label: const Text('Admin dashboard'),
+                      label: Text(cx(context, 'Admin dashboard')),
                     ),
                   OutlinedButton.icon(
                     onPressed: _signingOut ? null : _signOut,
                     icon: const Icon(Icons.logout),
-                    label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
+                    label: Text(
+                      _signingOut
+                          ? cx(context, 'Signing out…')
+                          : cx(context, 'Sign out'),
+                    ),
                   ),
                 ],
               ),
@@ -380,7 +465,7 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    'Saved addresses',
+                    cx(context, 'Saved addresses'),
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -389,7 +474,7 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
                     key: const ValueKey('address-add'),
                     onPressed: () => editCustomerAddress(context),
                     icon: const Icon(Icons.add),
-                    label: const Text('Add address'),
+                    label: Text(cx(context, 'Add address')),
                   ),
                 ],
               ),
@@ -398,7 +483,7 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
                   .when(
                     data: (items) => items.isEmpty
                         ? Text(
-                            'Save an address for local delivery.',
+                            cx(context, 'Save an address for local delivery.'),
                             style: TextStyle(color: mutedColor(context)),
                           )
                         : Column(
@@ -423,7 +508,7 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
                                     '${address.line}\n${address.phone}',
                                   ),
                                   trailing: PopupMenuButton<String>(
-                                    tooltip: 'Address options',
+                                    tooltip: cx(context, 'Address options'),
                                     enabled: _deleting == null,
                                     onSelected: (selection) {
                                       if (selection == 'edit') {
@@ -435,14 +520,14 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
                                         _delete(address);
                                       }
                                     },
-                                    itemBuilder: (_) => const [
+                                    itemBuilder: (_) => [
                                       PopupMenuItem(
                                         value: 'edit',
-                                        child: Text('Edit'),
+                                        child: Text(cx(context, 'Edit')),
                                       ),
                                       PopupMenuItem(
                                         value: 'remove',
-                                        child: Text('Remove'),
+                                        child: Text(cx(context, 'Remove')),
                                       ),
                                     ],
                                   ),
@@ -459,43 +544,41 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
             ],
           ),
         ),
-        if (hasWhatsAppSupport) ...[
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: () => contactBakery(context),
-              icon: const Icon(Icons.chat_outlined),
-              label: const Text('WhatsApp support'),
-            ),
-          ),
-        ],
+        const OrderNotificationsPanel(),
       ],
     );
   }
 }
 
-String get _whatsAppNumber => supportWhatsApp.replaceAll(RegExp(r'\D'), '');
+String _whatsAppNumber(String raw) => raw.replaceAll(RegExp(r'\D'), '');
 
-bool get hasWhatsAppSupport =>
-    _whatsAppNumber.length >= 10 && _whatsAppNumber.length <= 15;
+bool hasWhatsAppSupport(String raw) {
+  final number = _whatsAppNumber(raw);
+  return number.length >= 10 && number.length <= 15;
+}
 
-Future<void> contactBakery(BuildContext context, {String? orderId}) async {
-  if (!hasWhatsAppSupport) return;
+Future<void> contactBakery(
+  BuildContext context, {
+  required String number,
+  String? orderId,
+}) async {
+  if (!hasWhatsAppSupport(number)) return;
   final message = orderId == null
-      ? 'Hello, I have a question for the bakery.'
-      : 'Hello, I have a question about order #${orderNumber(orderId)}.';
+      ? cx(context, 'Hello, I have a question for the bakery.')
+      : cx(context, 'Hello, I have a question about order #{reference}.', {
+          'reference': orderNumber(orderId),
+        });
   try {
     final opened = await launchUrl(
-      Uri.https('wa.me', '/$_whatsAppNumber', {'text': message}),
+      Uri.https('wa.me', '/${_whatsAppNumber(number)}', {'text': message}),
       mode: LaunchMode.externalApplication,
     );
     if (!opened && context.mounted) {
-      notifyCustomer(context, 'WhatsApp could not be opened.');
+      notifyCustomer(context, cx(context, 'WhatsApp could not be opened.'));
     }
   } catch (_) {
     if (context.mounted) {
-      notifyCustomer(context, 'WhatsApp could not be opened.');
+      notifyCustomer(context, cx(context, 'WhatsApp could not be opened.'));
     }
   }
 }

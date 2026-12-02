@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/design.dart';
 import '../../core/models.dart';
+import 'localization.dart';
 
 const customerDesktop = 860.0;
 const customerWidth = 1200.0;
@@ -237,11 +238,14 @@ class CustomerError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomerNotice(
     icon: Icons.error_outline,
-    message: 'Something went wrong',
-    detail: errorText(error),
+    message: cx(context, 'Something went wrong'),
+    detail: cx(context, errorText(error)),
     action: retry == null
         ? null
-        : OutlinedButton(onPressed: retry, child: const Text('Try again')),
+        : OutlinedButton(
+            onPressed: retry,
+            child: Text(cx(context, 'Try again')),
+          ),
   );
 }
 
@@ -250,7 +254,7 @@ class CustomerLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Loading',
+    label: cx(context, 'Loading'),
     child: BakeryPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -302,7 +306,7 @@ class QuantityControl extends StatelessWidget {
         children: [
           IconButton(
             constraints: BoxConstraints.tightFor(width: size, height: size),
-            tooltip: 'Decrease quantity',
+            tooltip: cx(context, 'Decrease quantity'),
             onPressed: onRemove,
             icon: const Icon(Icons.remove, size: 18),
           ),
@@ -316,7 +320,7 @@ class QuantityControl extends StatelessWidget {
           ),
           IconButton(
             constraints: BoxConstraints.tightFor(width: size, height: size),
-            tooltip: 'Increase quantity',
+            tooltip: cx(context, 'Increase quantity'),
             onPressed: onAdd,
             icon: const Icon(Icons.add, size: 18),
           ),

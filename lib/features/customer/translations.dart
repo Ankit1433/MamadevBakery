@@ -126,6 +126,41 @@ const customerTranslations = <String, (String, String)>{
     'कैटलॉग से ताज़ी बेकरी की चीज़ें और पसंदीदा नाश्ते जोड़ें।',
   ),
   'Explore products': ('ઉત્પાદનો જુઓ', 'उत्पाद देखें'),
+  'Payment method': ('ચુકવણીની રીત', 'भुगतान का तरीका'),
+  'Pay online': ('ઑનલાઇન ચૂકવો', 'ऑनलाइन भुगतान करें'),
+  'Continue to payment': ('ચુકવણી કરવા આગળ વધો', 'भुगतान के लिए आगे बढ़ें'),
+  'Stock is held while you complete payment with Razorpay.': (
+    'તમે Razorpayથી ચુકવણી પૂરી કરો ત્યાં સુધી માલ અનામત રહેશે.',
+    'Razorpay से भुगतान पूरा होने तक स्टॉक आपके लिए रखा जाएगा.',
+  ),
+  'Payment is being prepared. Resume it from your order.': (
+    'ચુકવણી તૈયાર થઈ રહી છે. તમારા ઓર્ડરમાંથી આગળ વધો.',
+    'भुगतान तैयार हो रहा है। अपने ऑर्डर से आगे बढ़ें।',
+  ),
+  'Online checkout is unavailable. Choose cash or try again later.': (
+    'ઑનલાઇન ચેકઆઉટ ઉપલબ્ધ નથી. રોકડ પસંદ કરો કે પછી ફરી પ્રયાસ કરો.',
+    'ऑनलाइन चेकआउट उपलब्ध नहीं है। नकद चुनें या बाद में कोशिश करें।',
+  ),
+  'Resume online payment': (
+    'ઑનલાઇન ચુકવણી આગળ ચલાવો',
+    'ऑनलाइन भुगतान जारी रखें',
+  ),
+  'Payment is being prepared. Please try again shortly.': (
+    'ચુકવણી તૈયાર થઈ રહી છે. થોડી વારમાં ફરી પ્રયાસ કરો.',
+    'भुगतान तैयार हो रहा है। थोड़ी देर में फिर कोशिश करें।',
+  ),
+  'Could not resume payment. Please try again.': (
+    'ચુકવણી ચાલુ કરી શકાઈ નહીં. ફરી પ્રયાસ કરો.',
+    'भुगतान जारी नहीं हो सका। फिर कोशिश करें।',
+  ),
+  'Choose a scheduled delivery slot.': (
+    'ડિલિવરી માટે નિર્ધારિત સમય પસંદ કરો.',
+    'डिलीवरी के लिए निर्धारित समय चुनें।',
+  ),
+  'Home delivery is currently unavailable. Pick up for free at {location}.': (
+    'હાલ હોમ ડિલિવરી ઉપલબ્ધ નથી. {location} પરથી મફતમાં લઈ જાઓ.',
+    'होम डिलीवरी अभी उपलब्ध नहीं है। {location} से मुफ़्त पिकअप करें।',
+  ),
   'Order summary': ('ઓર્ડરનો સારાંશ', 'ऑर्डर का सारांश'),
   'Items subtotal': ('વસ્તુઓની કિંમત', 'वस्तुओं की कुल कीमत'),
   'Store pickup': ('દુકાનેથી પિકઅપ', 'दुकान से पिकअप'),

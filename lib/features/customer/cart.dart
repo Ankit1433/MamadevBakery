@@ -7,6 +7,7 @@ import '../../core/providers.dart';
 import '../../core/routes.dart';
 import 'cart_state.dart';
 import 'catalogue.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 class CartScreen extends ConsumerWidget {
@@ -17,15 +18,18 @@ class CartScreen extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     return CustomerPage(
       children: [
-        const PageHeading('Your cart'),
+        PageHeading(cx(context, 'Your cart')),
         if (cart.isEmpty)
           CustomerNotice(
             icon: Icons.shopping_bag_outlined,
-            message: 'Your cart is empty',
-            detail: 'Add fresh bakes and favourite snacks from the catalogue.',
+            message: cx(context, 'Your cart is empty'),
+            detail: cx(
+              context,
+              'Add fresh bakes and favourite snacks from the catalogue.',
+            ),
             action: FilledButton(
               onPressed: () => context.go(BakeryRoutes.categories),
-              child: const Text('Explore products'),
+              child: Text(cx(context, 'Explore products')),
             ),
           )
         else
@@ -82,21 +86,28 @@ class _CartContents extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Order summary',
+            cx(context, 'Order summary'),
             style: Theme.of(
               context,
             ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 14),
-          SummaryLine('Items subtotal', money(subtotal), strong: true),
+          SummaryLine(
+            cx(context, 'Items subtotal'),
+            money(subtotal),
+            strong: true,
+          ),
           const SizedBox(height: 7),
-          const SummaryLine('Store pickup', 'Free'),
+          SummaryLine(cx(context, 'Store pickup'), cx(context, 'Free')),
           const SizedBox(height: 7),
-          const SummaryLine('Home delivery', 'Based on area'),
+          SummaryLine(
+            cx(context, 'Home delivery'),
+            cx(context, 'Based on area'),
+          ),
           if (!valid) ...[
             const SizedBox(height: 12),
             Text(
-              'Adjust unavailable items to continue.',
+              cx(context, 'Adjust unavailable items to continue.'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
@@ -106,7 +117,7 @@ class _CartContents extends ConsumerWidget {
             onPressed: valid ? () => context.push(BakeryRoutes.checkout) : null,
             icon: const Icon(Icons.arrow_forward),
             iconAlignment: IconAlignment.end,
-            label: const Text('Continue to checkout'),
+            label: Text(cx(context, 'Continue to checkout')),
           ),
         ],
       ),
@@ -135,7 +146,7 @@ class _CartContents extends ConsumerWidget {
         ),
         if (addOns.isNotEmpty) ...[
           const SizedBox(height: 26),
-          const PageHeading('Add a little something'),
+          PageHeading(cx(context, 'Add a little something')),
           ProductGrid(products: addOns),
         ],
       ],
@@ -178,19 +189,21 @@ class _CartItem extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item?.name ?? 'Unavailable product',
+                  item?.name ?? cx(context, 'Unavailable product'),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 if (item != null)
                   Text(
-                    '${money(item.price)} each',
+                    cx(context, '{price} each', {'price': money(item.price)}),
                     style: TextStyle(color: mutedColor(context)),
                   ),
                 if (unavailable || shortStock)
                   Text(
                     unavailable
-                        ? 'Currently unavailable'
-                        : 'Only ${item.stock} available',
+                        ? cx(context, 'Currently unavailable')
+                        : cx(context, 'Only {count} available', {
+                            'count': item.stock,
+                          }),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -218,7 +231,7 @@ class _CartItem extends ConsumerWidget {
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               IconButton(
-                tooltip: 'Remove item',
+                tooltip: cx(context, 'Remove item'),
                 onPressed: onRemove,
                 icon: const Icon(Icons.close, size: 19),
               ),

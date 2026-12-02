@@ -8,6 +8,7 @@ import '../../core/routes.dart';
 import 'cart.dart';
 import 'cart_state.dart';
 import 'profile.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 class OrdersScreen extends ConsumerWidget {
@@ -19,9 +20,12 @@ class OrdersScreen extends ConsumerWidget {
     return CustomerPage(
       width: 870,
       children: [
-        const PageHeading(
-          'Your orders',
-          subtitle: 'Track current orders and revisit past purchases.',
+        PageHeading(
+          cx(context, 'Your orders'),
+          subtitle: cx(
+            context,
+            'Track current orders and revisit past purchases.',
+          ),
         ),
         account.when(
           data: (user) {
@@ -33,12 +37,14 @@ class OrdersScreen extends ConsumerWidget {
                     if (orders.isEmpty) {
                       return CustomerNotice(
                         icon: Icons.receipt_long_outlined,
-                        message: 'No orders yet',
-                        detail:
-                            'Your pickup and delivery orders will appear here.',
+                        message: cx(context, 'No orders yet'),
+                        detail: cx(
+                          context,
+                          'Your pickup and delivery orders will appear here.',
+                        ),
                         action: FilledButton(
                           onPressed: () => context.go(BakeryRoutes.categories),
-                          child: const Text('Shop the bakery'),
+                          child: Text(cx(context, 'Shop the bakery')),
                         ),
                       );
                     }
@@ -87,7 +93,9 @@ class _OrderCard extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              'Order #${orderNumber(order.id)}',
+              cx(context, 'Order #{reference}', {
+                'reference': orderNumber(order.id),
+              }),
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
             ),
             _StatusPill(status: order.status),
@@ -95,7 +103,7 @@ class _OrderCard extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          '${fulfillmentLabel(order.fulfillment)} · ${_orderDate(context, order.createdAt)}',
+          '${cx(context, fulfillmentLabel(order.fulfillment))} · ${_orderDate(context, order.createdAt)}',
           style: TextStyle(color: mutedColor(context)),
         ),
         const SizedBox(height: 8),
@@ -119,7 +127,7 @@ class _OrderCard extends StatelessWidget {
               onPressed: () => context.push(BakeryRoutes.order(order.id)),
               icon: const Icon(Icons.arrow_forward, size: 17),
               iconAlignment: IconAlignment.end,
-              label: const Text('Track order'),
+              label: Text(cx(context, 'Track order')),
             ),
           ],
         ),
@@ -129,8 +137,9 @@ class _OrderCard extends StatelessWidget {
 }
 
 class OrderScreen extends ConsumerWidget {
-  const OrderScreen({super.key, required this.id});
+  const OrderScreen({super.key, required this.id, this.onlinePaymentAction});
   final String id;
+  final Widget Function(BakeryOrder order)? onlinePaymentAction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -143,11 +152,11 @@ class OrderScreen extends ConsumerWidget {
           child: TextButton.icon(
             onPressed: () => context.go(BakeryRoutes.orders),
             icon: const Icon(Icons.arrow_back),
-            label: const Text('All orders'),
+            label: Text(cx(context, 'All orders')),
           ),
         ),
         const SizedBox(height: 6),
-        const PageHeading('Track order'),
+        PageHeading(cx(context, 'Track order')),
         account.when(
           data: (user) {
             if (user == null) return const _SignInNotice();
@@ -159,12 +168,15 @@ class OrderScreen extends ConsumerWidget {
                         .where((order) => order.id == id)
                         .firstOrNull;
                     if (order == null) {
-                      return const CustomerNotice(
+                      return CustomerNotice(
                         icon: Icons.receipt_long_outlined,
-                        message: 'Order unavailable',
+                        message: cx(context, 'Order unavailable'),
                       );
                     }
-                    return _OrderDetails(order: order);
+                    return _OrderDetails(
+                      order: order,
+                      onlinePaymentAction: onlinePaymentAction,
+                    );
                   },
                   loading: CustomerLoading.new,
                   error: (error, _) => CustomerError(
@@ -182,21 +194,31 @@ class OrderScreen extends ConsumerWidget {
   }
 }
 
-class _OrderDetails extends ConsumerWidget {
-  const _OrderDetails({required this.order});
+class _OrderDetails extends ConsumerStatefulWidget {
+  const _OrderDetails({required this.order, this.onlinePaymentAction});
   final BakeryOrder order;
+  final Widget Function(BakeryOrder order)? onlinePaymentAction;
 
-  Future<void> _repeat(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<_OrderDetails> createState() => _OrderDetailsState();
+}
+
+class _OrderDetailsState extends ConsumerState<_OrderDetails> {
+  bool _repeating = false;
+
+  Future<void> _repeat() async {
+    if (_repeating) return;
+    setState(() => _repeating = true);
     final controller = ref.read(cartProvider.notifier);
     try {
       ref.invalidate(productsProvider);
       final current = await ref.read(productsProvider.future);
-      if (!context.mounted) return;
+      if (!mounted) return;
       final before = ref
           .read(cartProvider)
           .values
           .fold(0, (count, value) => count + value);
-      final omitted = controller.repeat(order.lines, current);
+      final omitted = controller.repeat(widget.order.lines, current);
       final added =
           ref
               .read(cartProvider)
@@ -208,17 +230,25 @@ class _OrderDetails extends ConsumerWidget {
         notifyCustomer(
           context,
           added == 0
-              ? 'These items are currently unavailable.'
-              : 'Some items could not be added because stock is limited.',
+              ? cx(context, 'These items are currently unavailable.')
+              : cx(
+                  context,
+                  'Some items could not be added because stock is limited.',
+                ),
         );
       }
     } catch (error) {
-      if (context.mounted) notifyCustomer(context, errorText(error));
+      if (mounted) notifyCustomer(context, cx(context, errorText(error)));
+    } finally {
+      if (mounted) setState(() => _repeating = false);
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final order = widget.order;
+    final storeAddress = ref.watch(storeAddressProvider);
+    final supportNumber = ref.watch(storeWhatsAppProvider);
     final updates = order.history.isEmpty
         ? [StatusUpdate(order.status, order.createdAt)]
         : ([...order.history]..sort((a, b) => b.at.compareTo(a.at)));
@@ -235,7 +265,9 @@ class _OrderDetails extends ConsumerWidget {
                 runSpacing: 6,
                 children: [
                   Text(
-                    'Order #${orderNumber(order.id)}',
+                    cx(context, 'Order #{reference}', {
+                      'reference': orderNumber(order.id),
+                    }),
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -246,16 +278,32 @@ class _OrderDetails extends ConsumerWidget {
               const SizedBox(height: 9),
               Text(
                 order.fulfillment == Fulfillment.pickup
-                    ? 'Store pickup · $bakeryLocation'
-                    : '${fulfillmentLabel(order.fulfillment)} · ${order.address}',
+                    ? cx(context, 'Store pickup · {location}', {
+                        'location': storeAddress,
+                      })
+                    : '${cx(context, fulfillmentLabel(order.fulfillment))} · ${order.address}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              if (order.slot.isNotEmpty) Text('Preferred time: ${order.slot}'),
-              if (order.rider.isNotEmpty) Text('Rider: ${order.rider}'),
+              if (order.slot.isNotEmpty)
+                Text(
+                  cx(context, 'Preferred time: {time}', {
+                    'time': cx(context, order.slot),
+                  }),
+                ),
+              if (order.rider.isNotEmpty)
+                Text(cx(context, 'Rider: {name}', {'name': order.rider})),
               if (order.courierReference.isNotEmpty)
-                Text('Delivery reference: ${order.courierReference}'),
+                Text(
+                  cx(context, 'Delivery reference: {reference}', {
+                    'reference': order.courierReference,
+                  }),
+                ),
               if (order.instructions.isNotEmpty)
-                Text('Instructions: ${order.instructions}'),
+                Text(
+                  cx(context, 'Instructions: {instructions}', {
+                    'instructions': order.instructions,
+                  }),
+                ),
               const SizedBox(height: 12),
               Divider(color: borderColor(context)),
               for (final update in updates.indexed)
@@ -270,7 +318,7 @@ class _OrderDetails extends ConsumerWidget {
                     size: 19,
                   ),
                   title: Text(
-                    update.$2.status.label,
+                    cx(context, update.$2.status.label),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Text(_orderDate(context, update.$2.at)),
@@ -284,7 +332,7 @@ class _OrderDetails extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Order items',
+                cx(context, 'Order items'),
                 style: Theme.of(
                   context,
                 ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
@@ -300,43 +348,61 @@ class _OrderDetails extends ConsumerWidget {
                 ),
               const Divider(height: 20),
               SummaryLine(
-                'Delivery',
+                cx(context, 'Delivery'),
                 order.quote.delivery == 0
-                    ? 'Free'
+                    ? cx(context, 'Free')
                     : money(order.quote.delivery),
               ),
               if (order.quote.discount > 0)
-                SummaryLine('Discount', '−${money(order.quote.discount)}'),
+                SummaryLine(
+                  cx(context, 'Discount'),
+                  '−${money(order.quote.discount)}',
+                ),
               const SizedBox(height: 7),
               SummaryLine(
-                'Order total',
+                cx(context, 'Order total'),
                 money(order.quote.total),
                 strong: true,
               ),
               const SizedBox(height: 7),
               SummaryLine(
-                'Payment',
+                cx(context, 'Payment'),
                 order.status == OrderStatus.refunded
-                    ? 'Refunded'
-                    : (order.paid ? 'Paid' : order.payment.label),
+                    ? cx(context, 'Refunded')
+                    : (order.paid
+                          ? cx(context, 'Paid')
+                          : cx(context, order.payment.label)),
               ),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 10,
                 runSpacing: 8,
                 children: [
+                  if (!order.paid &&
+                      order.status == OrderStatus.awaitingConfirmation &&
+                      order.payment != PaymentMethod.cash &&
+                      widget.onlinePaymentAction != null)
+                    widget.onlinePaymentAction!(order),
                   if (order.lines.isNotEmpty)
                     OutlinedButton.icon(
-                      onPressed: () => _repeat(context, ref),
+                      onPressed: _repeating ? null : _repeat,
                       icon: const Icon(Icons.replay_outlined),
-                      label: const Text('Order again'),
+                      label: Text(
+                        cx(
+                          context,
+                          _repeating ? 'Checking stock…' : 'Order again',
+                        ),
+                      ),
                     ),
-                  if (hasWhatsAppSupport)
+                  if (hasWhatsAppSupport(supportNumber))
                     OutlinedButton.icon(
-                      onPressed: () =>
-                          contactBakery(context, orderId: order.id),
+                      onPressed: () => contactBakery(
+                        context,
+                        number: supportNumber,
+                        orderId: order.id,
+                      ),
                       icon: const Icon(Icons.chat_outlined),
-                      label: const Text('WhatsApp support'),
+                      label: Text(cx(context, 'WhatsApp support')),
                     ),
                 ],
               ),
@@ -354,10 +420,10 @@ class _SignInNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomerNotice(
     icon: Icons.person_outline,
-    message: 'Sign in to see your orders',
+    message: cx(context, 'Sign in to see your orders'),
     action: FilledButton(
       onPressed: () => context.go(BakeryRoutes.profile),
-      child: const Text('Sign in'),
+      child: Text(cx(context, 'Sign in')),
     ),
   );
 }
@@ -379,7 +445,7 @@ class _StatusPill extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         child: Text(
-          status.label,
+          cx(context, status.label),
           style: TextStyle(
             color: error ? colors.onErrorContainer : colors.onPrimaryContainer,
             fontWeight: FontWeight.w700,

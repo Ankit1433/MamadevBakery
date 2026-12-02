@@ -6,7 +6,9 @@ import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../notifications/notification_widgets.dart';
 import 'cart_state.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 class CustomerShell extends ConsumerWidget {
@@ -30,29 +32,29 @@ class CustomerShell extends ConsumerWidget {
       _ => 0,
     };
     final destinations = [
-      const NavigationDestination(
+      NavigationDestination(
         icon: Icon(Icons.home_outlined),
         selectedIcon: Icon(Icons.home_rounded),
-        label: 'Home',
+        label: cx(context, 'Home'),
       ),
-      const NavigationDestination(
+      NavigationDestination(
         icon: Icon(Icons.grid_view_outlined),
         selectedIcon: Icon(Icons.grid_view_rounded),
-        label: 'Categories',
+        label: cx(context, 'Categories'),
       ),
       NavigationDestination(
         icon: _CartIcon(count: count),
-        label: 'Cart',
+        label: cx(context, 'Cart'),
       ),
-      const NavigationDestination(
+      NavigationDestination(
         icon: Icon(Icons.receipt_long_outlined),
         selectedIcon: Icon(Icons.receipt_long_rounded),
-        label: 'Orders',
+        label: cx(context, 'Orders'),
       ),
-      const NavigationDestination(
+      NavigationDestination(
         icon: Icon(Icons.person_outline),
         selectedIcon: Icon(Icons.person_rounded),
-        label: 'Profile',
+        label: cx(context, 'Profile'),
       ),
     ];
 
@@ -68,7 +70,7 @@ class CustomerShell extends ConsumerWidget {
             child: Semantics(
               container: true,
               explicitChildNodes: true,
-              child: child,
+              child: CustomerPushBridge(child: child),
             ),
           ),
         ],
@@ -94,7 +96,7 @@ class CustomerShell extends ConsumerWidget {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   const _Header({
     required this.wide,
     required this.count,
@@ -105,7 +107,7 @@ class _Header extends StatelessWidget {
   final String activePath;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final color = Theme.of(context).colorScheme.primary;
     final query = GoRouterState.of(context).uri.queryParameters['q'] ?? '';
     return DecoratedBox(
@@ -149,13 +151,13 @@ class _Header extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       IconButton(
-                        tooltip: 'Orders',
+                        tooltip: cx(context, 'Orders'),
                         onPressed: () => context.go(BakeryRoutes.orders),
                         icon: const Icon(Icons.receipt_long_outlined, size: 23),
                         color: activePath.startsWith('/orders') ? color : null,
                       ),
                       IconButton(
-                        tooltip: 'Profile',
+                        tooltip: cx(context, 'Profile'),
                         onPressed: () => context.go(BakeryRoutes.profile),
                         icon: const Icon(Icons.person_outline, size: 25),
                         color: activePath == BakeryRoutes.profile
@@ -166,7 +168,11 @@ class _Header extends StatelessWidget {
                       FilledButton.icon(
                         onPressed: () => context.go(BakeryRoutes.cart),
                         icon: const Icon(Icons.shopping_bag_outlined, size: 20),
-                        label: Text(count == 0 ? 'Cart' : 'Cart · $count'),
+                        label: Text(
+                          count == 0
+                              ? cx(context, 'Cart')
+                              : cx(context, 'Cart · {count}', {'count': count}),
+                        ),
                       ),
                     ],
                   )
@@ -175,12 +181,12 @@ class _Header extends StatelessWidget {
                       const Expanded(child: _Brand()),
                       IconButton(
                         icon: const Icon(Icons.search),
-                        tooltip: 'Search products',
+                        tooltip: cx(context, 'Search products'),
                         onPressed: () => context.go(BakeryRoutes.categories),
                       ),
                       IconButton(
                         icon: Icon(Icons.location_on_outlined, color: color),
-                        tooltip: bakeryLocation,
+                        tooltip: ref.watch(storeAddressProvider),
                         onPressed: () => showDeliveryInformation(context),
                       ),
                     ],
@@ -192,11 +198,11 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _Brand extends StatelessWidget {
+class _Brand extends ConsumerWidget {
   const _Brand();
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context, WidgetRef ref) => InkWell(
     onTap: () => context.go(BakeryRoutes.home),
     borderRadius: BorderRadius.circular(12),
     child: Row(
@@ -218,7 +224,7 @@ class _Brand extends StatelessWidget {
         const SizedBox(width: 9),
         Flexible(
           child: Text(
-            bakeryName,
+            ref.watch(storeNameProvider),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -234,11 +240,11 @@ class _Brand extends StatelessWidget {
   );
 }
 
-class _Location extends StatelessWidget {
+class _Location extends ConsumerWidget {
   const _Location();
 
   @override
-  Widget build(BuildContext context) => TextButton(
+  Widget build(BuildContext context, WidgetRef ref) => TextButton(
     onPressed: () => showDeliveryInformation(context),
     style: TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -251,12 +257,12 @@ class _Location extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Pickup & delivery areas',
+              cx(context, 'Pickup & delivery areas'),
               style: TextStyle(fontSize: 11, color: mutedColor(context)),
             ),
-            const Text(
-              bakeryLocation,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            Text(
+              ref.watch(storeAddressProvider),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -328,10 +334,10 @@ class _SearchFieldState extends State<SearchField> {
     onSubmitted: _submit,
     textInputAction: TextInputAction.search,
     decoration: InputDecoration(
-      hintText: 'Search bread, cakes, snacks…',
+      hintText: cx(context, 'Search bread, cakes, snacks…'),
       prefixIcon: IconButton(
         icon: const Icon(Icons.search, size: 21),
-        tooltip: 'Search',
+        tooltip: cx(context, 'Search'),
         onPressed: () => _submit(_controller.text),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -354,7 +360,7 @@ Future<void> showDeliveryInformation(BuildContext context) => showDialog<void>(
     builder: (context, ref, child) {
       final zones = ref.watch(zonesProvider);
       return AlertDialog(
-        title: const Text('Pickup & delivery'),
+        title: Text(cx(context, 'Pickup & delivery')),
         content: SizedBox(
           width: 430,
           child: SingleChildScrollView(
@@ -362,11 +368,15 @@ Future<void> showDeliveryInformation(BuildContext context) => showDialog<void>(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Free pickup in $bakeryLocation.'),
+                Text(
+                  cx(context, 'Free pickup in {location}.', {
+                    'location': ref.watch(storeAddressProvider),
+                  }),
+                ),
                 const SizedBox(height: 14),
                 zones.when(
                   data: (items) => items.isEmpty
-                      ? const Text('Pickup is currently available.')
+                      ? Text(cx(context, 'Pickup is currently available.'))
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -375,14 +385,14 @@ Future<void> showDeliveryInformation(BuildContext context) => showDialog<void>(
                                 padding: const EdgeInsets.only(bottom: 12),
                                 child: Text(
                                   '${zone.name}${zone.areas.isEmpty ? '' : ' · ${zone.areas}'}\n'
-                                  'Minimum ${money(zone.minimum)} · ${money(zone.fee)} delivery'
-                                  '${zone.preorderOnly ? ' · Preorders only' : ''}',
+                                  '${cx(context, 'Minimum {minimum} · {fee} delivery', {'minimum': money(zone.minimum), 'fee': money(zone.fee)})}'
+                                  '${zone.preorderOnly ? ' · ${cx(context, 'Preorders only')}' : ''}',
                                 ),
                               ),
                           ],
                         ),
                   loading: () => const LinearProgressIndicator(),
-                  error: (error, _) => Text(errorText(error)),
+                  error: (error, _) => Text(cx(context, errorText(error))),
                 ),
               ],
             ),
@@ -391,7 +401,7 @@ Future<void> showDeliveryInformation(BuildContext context) => showDialog<void>(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(cx(context, 'Close')),
           ),
         ],
       );

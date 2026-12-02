@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 String customerRequestId() {
@@ -22,15 +23,18 @@ String customerRequestId() {
 Future<Address?> editCustomerAddress(
   BuildContext context, {
   Address? address,
+  bool allowPreorderZones = false,
 }) => showDialog<Address>(
   context: context,
   barrierDismissible: false,
-  builder: (context) => _AddressDialog(address: address),
+  builder: (context) =>
+      _AddressDialog(address: address, allowPreorderZones: allowPreorderZones),
 );
 
 class _AddressDialog extends ConsumerStatefulWidget {
-  const _AddressDialog({this.address});
+  const _AddressDialog({this.address, required this.allowPreorderZones});
   final Address? address;
+  final bool allowPreorderZones;
 
   @override
   ConsumerState<_AddressDialog> createState() => _AddressDialogState();
@@ -75,7 +79,7 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = errorText(error);
+        _error = cx(context, errorText(error));
       });
     }
   }
@@ -84,14 +88,20 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
   Widget build(BuildContext context) {
     final zones = ref.watch(zonesProvider);
     final active = (zones.valueOrNull ?? <DeliveryZone>[])
-        .where(allowsHomeDelivery)
+        .where(
+          (zone) =>
+              allowsHomeDelivery(zone) ||
+              (zone.active &&
+                  (widget.allowPreorderZones ||
+                      zone.id == widget.address?.zoneId)),
+        )
         .toList();
     final selected = active.where((zone) => zone.id == _zoneId).firstOrNull;
     return AlertDialog(
       title: Text(
         widget.address == null
-            ? 'Add delivery address'
-            : 'Edit delivery address',
+            ? cx(context, 'Add delivery address')
+            : cx(context, 'Edit delivery address'),
       ),
       content: SizedBox(
         width: 440,
@@ -107,25 +117,26 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                   enabled: !_busy,
                   maxLength: 50,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Address label',
-                    hintText: 'Home or office',
+                  decoration: InputDecoration(
+                    labelText: cx(context, 'Address label'),
+                    hintText: cx(context, 'Home or office'),
                     counterText: '',
                   ),
-                  validator: (value) =>
-                      (value?.trim().isEmpty ?? true) ? 'Enter a label.' : null,
+                  validator: (value) => (value?.trim().isEmpty ?? true)
+                      ? cx(context, 'Enter a label.')
+                      : null,
                 ),
                 const SizedBox(height: 12),
                 if (zones.isLoading) const LinearProgressIndicator(),
                 if (zones.hasError) Text(errorText(zones.error!)),
                 if (zones.hasValue && active.isEmpty)
-                  const Text('Home delivery is currently unavailable.'),
+                  Text(cx(context, 'Home delivery is currently unavailable.')),
                 if (active.isNotEmpty)
                   DropdownButtonFormField<String>(
                     initialValue: selected?.id,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Delivery area',
+                    decoration: InputDecoration(
+                      labelText: cx(context, 'Delivery area'),
                     ),
                     onChanged: _busy
                         ? null
@@ -140,14 +151,19 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                           ),
                         ),
                     ],
-                    validator: (value) =>
-                        value == null ? 'Select your delivery area.' : null,
+                    validator: (value) => value == null
+                        ? cx(context, 'Select your delivery area.')
+                        : null,
                   ),
                 if (selected != null && selected.areas.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 7),
                     child: Text(
-                      'Include your locality in the address. Served areas: ${selected.areas}.',
+                      cx(
+                        context,
+                        'Include your locality in the address. Served areas: {areas}.',
+                        {'areas': selected.areas},
+                      ),
                       style: TextStyle(color: mutedColor(context)),
                     ),
                   ),
@@ -160,13 +176,13 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                   maxLength: 250,
                   textCapitalization: TextCapitalization.sentences,
                   autofillHints: const [AutofillHints.streetAddressLine1],
-                  decoration: const InputDecoration(
-                    labelText: 'House, street and locality',
+                  decoration: InputDecoration(
+                    labelText: cx(context, 'House, street and locality'),
                     alignLabelWithHint: true,
                     counterText: '',
                   ),
                   validator: (value) => (value?.trim().length ?? 0) < 8
-                      ? 'Enter your complete address.'
+                      ? cx(context, 'Enter your complete address.')
                       : null,
                 ),
                 const SizedBox(height: 12),
@@ -176,15 +192,18 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
                   keyboardType: TextInputType.phone,
                   maxLength: 16,
                   autofillHints: const [AutofillHints.telephoneNumber],
-                  decoration: const InputDecoration(
-                    labelText: 'Contact phone',
+                  decoration: InputDecoration(
+                    labelText: cx(context, 'Contact phone'),
                     counterText: '',
                   ),
                   validator: (value) =>
                       !RegExp(
                         r'^\+?[0-9]{10,15}$',
                       ).hasMatch(value?.trim() ?? '')
-                      ? 'Use 10–15 digits, with an optional + prefix.'
+                      ? cx(
+                          context,
+                          'Use 10–15 digits, with an optional + prefix.',
+                        )
                       : null,
                 ),
                 if (_error != null) ...[
@@ -204,12 +223,14 @@ class _AddressDialogState extends ConsumerState<_AddressDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(cx(context, 'Cancel')),
         ),
         FilledButton(
           key: const ValueKey('address-save'),
           onPressed: _busy || selected == null ? null : () => _save(selected),
-          child: Text(_busy ? 'Saving…' : 'Save address'),
+          child: Text(
+            _busy ? cx(context, 'Saving…') : cx(context, 'Save address'),
+          ),
         ),
       ],
     );

@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../core/routes.dart';
 import 'cart_state.dart';
 import 'shell.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -21,6 +22,8 @@ class HomeScreen extends ConsumerWidget {
         ref.watch(zonesProvider).valueOrNull ?? const <DeliveryZone>[];
     final canDeliver = zones.any(allowsHomeDelivery);
     final isMobile = MediaQuery.sizeOf(context).width < customerDesktop;
+    final name = ref.watch(storeNameProvider);
+    final location = ref.watch(storeAddressProvider);
     final previousOrders = ref.watch(ordersProvider).valueOrNull ?? [];
     return CustomerPage(
       children: [
@@ -38,12 +41,12 @@ class HomeScreen extends ConsumerWidget {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(width: 5),
-                  const Flexible(
+                  Flexible(
                     child: Text(
-                      bakeryLocation,
+                      location,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                   const SizedBox(width: 3),
@@ -60,8 +63,8 @@ class HomeScreen extends ConsumerWidget {
         _StoreServices(canDeliver: canDeliver),
         const SizedBox(height: 29),
         _SectionHeader(
-          title: 'Shop by category',
-          action: 'All categories',
+          title: cx(context, 'Shop by category'),
+          action: cx(context, 'All categories'),
           onTap: () => context.go(BakeryRoutes.categories),
         ),
         categories.when(
@@ -124,22 +127,25 @@ class HomeScreen extends ConsumerWidget {
               children: [
                 if (purchased.isNotEmpty) ...[
                   _SectionHeader(
-                    title: 'Buy again',
-                    action: 'Order history',
+                    title: cx(context, 'Buy again'),
+                    action: cx(context, 'Order history'),
                     onTap: () => context.go(BakeryRoutes.orders),
                   ),
                   ProductGrid(products: purchased),
                   const SizedBox(height: 27),
                 ],
                 _SectionHeader(
-                  title: 'Popular picks',
-                  action: 'View all products',
+                  title: cx(context, 'Popular picks'),
+                  action: cx(context, 'View all products'),
                   onTap: () => context.go(BakeryRoutes.categories),
                 ),
                 if (items.isEmpty)
-                  const CustomerNotice(
+                  CustomerNotice(
                     icon: Icons.storefront_outlined,
-                    message: 'The bakery shelves are being restocked',
+                    message: cx(
+                      context,
+                      'The bakery shelves are being restocked',
+                    ),
                   )
                 else
                   ProductGrid(
@@ -148,10 +154,10 @@ class HomeScreen extends ConsumerWidget {
                         : featured,
                   ),
                 for (final selection in [
-                  ('Today’s offers', offers.take(4).toList()),
-                  ('Family snack combos', combos),
-                  ('Birthday essentials', birthday),
-                  ('More to try', recommended),
+                  (cx(context, 'Today’s offers'), offers.take(4).toList()),
+                  (cx(context, 'Family snack combos'), combos),
+                  (cx(context, 'Birthday essentials'), birthday),
+                  (cx(context, 'More to try'), recommended),
                 ])
                   if (selection.$2.isNotEmpty) ...[
                     const SizedBox(height: 27),
@@ -171,7 +177,7 @@ class HomeScreen extends ConsumerWidget {
         Divider(color: borderColor(context)),
         const SizedBox(height: 8),
         Text(
-          '$bakeryName · $bakeryLocation',
+          '$name · $location',
           style: TextStyle(
             color: mutedColor(context),
             fontWeight: FontWeight.w600,
@@ -209,12 +215,13 @@ class _HeroBanner extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontal = constraints.maxWidth >= 640;
+        final latin = Localizations.localeOf(context).languageCode == 'en';
         final title = Text(
-          'Fresh from\nthe bakery.',
+          cx(context, 'Fresh from\nthe bakery.'),
           style: TextStyle(
             fontSize: horizontal ? 63 : 42,
-            height: 0.98,
-            letterSpacing: horizontal ? -3.6 : -2,
+            height: latin ? 0.98 : 1.12,
+            letterSpacing: latin ? (horizontal ? -3.6 : -2) : 0,
             fontWeight: FontWeight.w900,
             color: BakeryColors.chocolate,
           ),
@@ -230,8 +237,8 @@ class _HeroBanner extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'YOUR LOCAL BAKERY IN UDHNA',
+              Text(
+                cx(context, 'YOUR LOCAL BAKERY IN UDHNA'),
                 style: TextStyle(
                   color: BakeryColors.orangeDark,
                   letterSpacing: 1.25,
@@ -244,8 +251,14 @@ class _HeroBanner extends StatelessWidget {
               const SizedBox(height: 13),
               Text(
                 canDeliver
-                    ? 'Bread, buttery khari and something sweet. Order for pickup or local delivery.'
-                    : 'Bread, buttery khari and something sweet. Order ahead for free store pickup.',
+                    ? cx(
+                        context,
+                        'Bread, buttery khari and something sweet. Order for pickup or local delivery.',
+                      )
+                    : cx(
+                        context,
+                        'Bread, buttery khari and something sweet. Order ahead for free store pickup.',
+                      ),
                 style: const TextStyle(
                   color: BakeryColors.muted,
                   fontSize: 15,
@@ -261,7 +274,7 @@ class _HeroBanner extends StatelessWidget {
                 ),
                 iconAlignment: IconAlignment.end,
                 icon: const Icon(Icons.arrow_forward, size: 18),
-                label: const Text('Shop the bakery'),
+                label: Text(cx(context, 'Shop the bakery')),
               ),
             ],
           ),
@@ -315,10 +328,13 @@ class _StoreServices extends StatelessWidget {
         runSpacing: 12,
         children: [
           for (final service in [
-            (Icons.storefront_outlined, 'Free store pickup'),
+            (Icons.storefront_outlined, cx(context, 'Free store pickup')),
             if (canDeliver)
-              (Icons.delivery_dining_outlined, 'Local home delivery'),
-            (Icons.payments_outlined, 'Pay in cash'),
+              (
+                Icons.delivery_dining_outlined,
+                cx(context, 'Local home delivery'),
+              ),
+            (Icons.payments_outlined, cx(context, 'Pay in cash')),
           ])
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -487,9 +503,9 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
         .toList();
     return CustomerPage(
       children: [
-        const PageHeading(
-          'Browse the bakery',
-          subtitle: 'Everyday favourites and treats for sharing.',
+        PageHeading(
+          cx(context, 'Browse the bakery'),
+          subtitle: cx(context, 'Everyday favourites and treats for sharing.'),
         ),
         SearchField(
           key: const ValueKey('catalogue-search'),
@@ -507,7 +523,7 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
             runSpacing: 6,
             children: [
               ChoiceChip(
-                label: const Text('All products'),
+                label: Text(cx(context, 'All products')),
                 selected: widget.categoryId.isEmpty,
                 onSelected: (_) => context.go(catalogueLocation(query: _query)),
               ),
@@ -547,14 +563,14 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
               children: [
                 _SectionHeader(
                   title: terms.isNotEmpty
-                      ? 'Search results'
-                      : (categoryName ?? 'All products'),
+                      ? cx(context, 'Search results')
+                      : (categoryName ?? cx(context, 'All products')),
                 ),
                 if (matches.isEmpty)
-                  const CustomerNotice(
+                  CustomerNotice(
                     icon: Icons.search_off,
-                    message: 'No products found',
-                    detail: 'Try a different search or category.',
+                    message: cx(context, 'No products found'),
+                    detail: cx(context, 'Try a different search or category.'),
                   )
                 else
                   ProductGrid(
@@ -566,7 +582,7 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
                     child: OutlinedButton(
                       onPressed: () =>
                           setState(() => _visibleProducts += _pageSize),
-                      child: const Text('Show more products'),
+                      child: Text(cx(context, 'Show more products')),
                     ),
                   ),
                 ],
@@ -668,7 +684,9 @@ class ProductCard extends ConsumerWidget {
                                 vertical: 4,
                               ),
                               child: Text(
-                                '$discount% off',
+                                cx(context, '{percent}% off', {
+                                  'percent': discount,
+                                }),
                                 style: const TextStyle(
                                   color: BakeryColors.orangeDark,
                                   fontSize: 10,
@@ -769,7 +787,9 @@ class ProductCard extends ConsumerWidget {
                       ),
                     ),
                     child: Text(
-                      product.stock < 1 ? 'Sold out' : 'Add',
+                      product.stock < 1
+                          ? cx(context, 'Sold out')
+                          : cx(context, 'Add'),
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
@@ -795,7 +815,7 @@ class ProductScreen extends ConsumerWidget {
                 ? context.pop()
                 : context.go(BakeryRoutes.categories),
             icon: const Icon(Icons.arrow_back, size: 18),
-            label: const Text('Back to shopping'),
+            label: Text(cx(context, 'Back to shopping')),
           ),
         ),
         const SizedBox(height: 8),
@@ -807,9 +827,9 @@ class ProductScreen extends ConsumerWidget {
                     .where((product) => product.id == id)
                     .firstOrNull;
                 if (product == null) {
-                  return const CustomerNotice(
+                  return CustomerNotice(
                     icon: Icons.inventory_2_outlined,
-                    message: 'This product is unavailable',
+                    message: cx(context, 'This product is unavailable'),
                   );
                 }
                 final related = items
@@ -826,7 +846,7 @@ class ProductScreen extends ConsumerWidget {
                     _ProductOverview(key: ValueKey(id), product: product),
                     if (related.isNotEmpty) ...[
                       const SizedBox(height: 28),
-                      const _SectionHeader(title: 'You might also like'),
+                      _SectionHeader(title: cx(context, 'You might also like')),
                       ProductGrid(products: related),
                     ],
                   ],
@@ -914,7 +934,11 @@ class _ProductOverviewState extends ConsumerState<_ProductOverview> {
               _DietLabel(vegetarian: product.vegetarian),
               Chip(
                 visualDensity: VisualDensity.compact,
-                label: Text(product.stock > 0 ? 'In stock' : 'Sold out'),
+                label: Text(
+                  product.stock > 0
+                      ? cx(context, 'In stock')
+                      : cx(context, 'Sold out'),
+                ),
               ),
             ],
           ),
@@ -924,12 +948,12 @@ class _ProductOverviewState extends ConsumerState<_ProductOverview> {
           ],
           if (product.ingredients.isNotEmpty) ...[
             const SizedBox(height: 13),
-            Text('Ingredients\n${product.ingredients}'),
+            Text('${cx(context, 'Ingredients')}\n${product.ingredients}'),
           ],
           if (product.allergens.isNotEmpty) ...[
             const SizedBox(height: 9),
             Text(
-              'Allergens\n${product.allergens}',
+              '${cx(context, 'Allergens')}\n${product.allergens}',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ],
@@ -961,21 +985,25 @@ class _ProductOverviewState extends ConsumerState<_ProductOverview> {
                         setState(() => _requested = 1);
                         notifyCustomer(
                           context,
-                          '${product.name} added to cart',
+                          cx(context, '{product} added to cart', {
+                            'product': product.name,
+                          }),
                         );
                       },
                 label: Text(
                   product.stock == 0
-                      ? 'Sold out'
+                      ? cx(context, 'Sold out')
                       : (available <= 0
-                            ? 'All available stock in cart'
-                            : 'Add to cart'),
+                            ? cx(context, 'All available stock in cart')
+                            : cx(context, 'Add to cart')),
                 ),
               ),
               if (current > 0)
                 TextButton(
                   onPressed: () => context.go(BakeryRoutes.cart),
-                  child: Text('View cart · $current'),
+                  child: Text(
+                    cx(context, 'View cart · {count}', {'count': current}),
+                  ),
                 ),
             ],
           ),
@@ -1012,7 +1040,9 @@ class _DietLabel extends StatelessWidget {
     return Chip(
       visualDensity: VisualDensity.compact,
       avatar: Icon(Icons.circle, size: 11, color: color),
-      label: Text(vegetarian ? 'Vegetarian' : 'Non-vegetarian'),
+      label: Text(
+        vegetarian ? cx(context, 'Vegetarian') : cx(context, 'Non-vegetarian'),
+      ),
     );
   }
 }

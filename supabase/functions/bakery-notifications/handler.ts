@@ -1,0 +1,260 @@
+type Language = "en" | "gu" | "hi";
+
+type Account = {
+  client_email: string;
+  private_key: string;
+  project_id: string;
+};
+
+type Delivery = {
+  id: number;
+  lease_id: string;
+  token: string;
+  language: Language;
+  order_id: string;
+  notification_id: string;
+};
+
+type Result = {
+  outcome: "sent" | "retry" | "discard" | "invalid_token";
+  detail: string;
+};
+
+const copy: Record<Language, { title: string; body: string }> = {
+  en: {
+    title: "Bakery order update",
+    body: "Open the bakery app to see your order.",
+  },
+  gu: {
+    title: "બેકરી ઓર્ડરની માહિતી",
+    body: "ઓર્ડર જોવા બેકરી ઍપ ખોલો.",
+  },
+  hi: {
+    title: "बेकरी ऑर्डर अपडेट",
+    body: "ऑर्डर देखने के लिए बेकरी ऐप खोलें।",
+  },
+};
+
+const encoder = new TextEncoder();
+const oauthUrl = "https://oauth2.googleapis.com/token";
+
+function base64url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-")
+    .replaceAll("/", "_").replaceAll("=", "");
+}
+
+async function sameSecret(actual: string, required: string): Promise<boolean> {
+  const digest = (value: string) =>
+    crypto.subtle.digest("SHA-256", encoder.encode(value));
+  const [a, b] = await Promise.all([digest(actual), digest(required)]);
+  const left = new Uint8Array(a);
+  const right = new Uint8Array(b);
+  return left.reduce((different, byte, index) => {
+    return different | (byte ^ right[index]);
+  }, 0) === 0;
+}
+
+function readAccount(raw: string): Account {
+  const account = JSON.parse(raw) as Partial<Account>;
+  if (
+    typeof account.client_email !== "string" ||
+    typeof account.private_key !== "string" ||
+    typeof account.project_id !== "string" ||
+    !/^[a-z][a-z0-9-]{4,40}$/.test(account.project_id)
+  ) {
+    throw new Error("Invalid messaging service account configuration");
+  }
+  return account as Account;
+}
+
+async function accessToken(account: Account): Promise<string> {
+  const pem = account.private_key
+    .replace("-----BEGIN PRIVATE KEY-----", "")
+    .replace("-----END PRIVATE KEY-----", "").replaceAll(/\s/g, "");
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    Uint8Array.from(atob(pem), (value) => value.charCodeAt(0)),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const encode = (data: object) =>
+    base64url(encoder.encode(JSON.stringify(data)));
+  const now = Math.floor(Date.now() / 1_000);
+  const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${
+    encode({
+      iss: account.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: oauthUrl,
+      iat: now,
+      exp: now + 300,
+    })
+  }`;
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    encoder.encode(unsigned),
+  );
+  const response = await fetch(oauthUrl, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${unsigned}.${base64url(new Uint8Array(signature))}`,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error("Messaging authorization failed");
+  const result = await response.json();
+  if (typeof result.access_token !== "string" || !result.access_token) {
+    throw new Error("Messaging authorization returned no access token");
+  }
+  return result.access_token;
+}
+
+function appLink(raw: string, orderId: string): string | undefined {
+  if (!raw) return undefined;
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("Notification app URL must use HTTPS");
+  }
+  url.hash = `/orders/${encodeURIComponent(orderId)}`;
+  return url.toString();
+}
+
+async function send(
+  delivery: Delivery,
+  account: Account,
+  bearer: string,
+  appUrl: string,
+): Promise<Result> {
+  try {
+    const link = appLink(appUrl, delivery.order_id);
+    const response = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          "content-type": "application/json",
+        },
+        signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({
+          message: {
+            token: delivery.token,
+            notification: copy[delivery.language] ?? copy.en,
+            data: { notification_id: delivery.notification_id },
+            android: { notification: { tag: delivery.notification_id } },
+            apns: { headers: { "apns-collapse-id": delivery.notification_id } },
+            webpush: {
+              notification: { tag: delivery.notification_id },
+              ...(link ? { fcm_options: { link } } : {}),
+            },
+          },
+        }),
+      },
+    );
+    const result = await response.json().catch(() => ({}));
+    if (response.ok && typeof result.name === "string") {
+      return { outcome: "sent", detail: result.name };
+    }
+
+    const details = Array.isArray(result.error?.details)
+      ? result.error.details
+      : [];
+    const code = details.find((detail: Record<string, unknown>) =>
+      detail?.["@type"] ===
+        "type.googleapis.com/google.firebase.fcm.v1.FcmError"
+    )?.errorCode;
+    if (code === "UNREGISTERED") {
+      return { outcome: "invalid_token", detail: "FCM_UNREGISTERED" };
+    }
+    if (code === "INVALID_ARGUMENT" || code === "SENDER_ID_MISMATCH") {
+      return { outcome: "discard", detail: `FCM_${code}` };
+    }
+    return { outcome: "retry", detail: `FCM_HTTP_${response.status}` };
+  } catch {
+    return { outcome: "retry", detail: "FCM_NETWORK" };
+  }
+}
+
+export async function dispatch(request: Request): Promise<Response> {
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  const secret = Deno.env.get("BAKERY_NOTIFICATION_WORKER_SECRET") ?? "";
+  const supplied = request.headers.get("x-bakery-notification-secret") ?? "";
+  if (
+    secret.length < 32 || supplied.length > 256 ||
+    !await sameSecret(supplied, secret)
+  ) {
+    return new Response(null, { status: 401 });
+  }
+
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const accountJson = Deno.env.get("BAKERY_FCM_SERVICE_ACCOUNT") ?? "";
+  const appUrl = Deno.env.get("BAKERY_NOTIFICATION_APP_URL") ?? "";
+  if (!serviceKey || !supabaseUrl || !accountJson) {
+    return Response.json({ error: "Messaging is not configured" }, {
+      status: 503,
+    });
+  }
+
+  const rpc = async <T>(name: string, params: object): Promise<T> => {
+    const response = await fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        authorization: `Bearer ${serviceKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(params),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) throw new Error("Messaging database request failed");
+    return await response.json();
+  };
+
+  try {
+    const account = readAccount(accountJson);
+    appLink(appUrl, "");
+    const deliveries = await rpc<Delivery[]>(
+      "claim_bakery_notification_deliveries",
+      { p_limit: 20 },
+    );
+    if (deliveries.length === 0) return Response.json({ processed: 0 });
+
+    const bearer = await accessToken(account).catch(() => null);
+    let processed = 0;
+    for (let offset = 0; offset < deliveries.length; offset += 5) {
+      await Promise.all(
+        deliveries.slice(offset, offset + 5).map(async (delivery) => {
+          const key = {
+            p_delivery: delivery.id,
+            p_lease: delivery.lease_id,
+            p_token: delivery.token,
+          };
+          const active = await rpc<boolean>(
+            "bakery_notification_delivery_active",
+            key,
+          );
+          if (!active) return;
+          const result: Result = bearer
+            ? await send(delivery, account, bearer, appUrl)
+            : { outcome: "retry", detail: "FCM_AUTHORIZATION" };
+          if (
+            await rpc<boolean>("finish_bakery_notification_delivery", {
+              ...key,
+              p_result: result.outcome,
+              p_detail: result.detail,
+            })
+          ) processed += 1;
+        }),
+      );
+    }
+    return Response.json({ processed });
+  } catch {
+    // Device tokens, customer data and provider error bodies never enter logs.
+    return Response.json({ error: "Unable to process messaging queue" }, {
+      status: 502,
+    });
+  }
+}

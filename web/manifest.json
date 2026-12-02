@@ -1,12 +1,13 @@
 {
   "name": "Smart Bakery",
   "short_name": "Bakery",
-  "start_url": ".",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#FAF7F2",
   "theme_color": "#FAF7F2",
   "description": "Bakery pickup and local delivery in Udhna, Surat.",
-  "orientation": "portrait-primary",
   "prefer_related_applications": false,
   "icons": [
     {

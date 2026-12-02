@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Reconnect to the bakery</title>
+  <style>
+    body { background:#faf7f2;color:#33211d;font:1rem system-ui,sans-serif;
+      margin:0;min-height:100vh;display:grid;place-items:center; }
+    main { padding:1.5rem;max-width:30rem; }
+    button { background:#ab3819;color:white;padding:.75rem 1rem;border:0;
+      border-radius:.6rem;font:inherit;cursor:pointer; }
+    @media (prefers-color-scheme:dark) {
+      body { background:#231a17;color:#f7e8df; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>You’re offline</h1>
+    <p>Reconnect to browse the bakery, place an order or check its status.</p>
+    <button onclick="location.reload()">Try again</button>
+  </main>
+</body>
+</html>
