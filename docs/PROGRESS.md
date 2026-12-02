@@ -40,7 +40,7 @@ Loyalty and referral rewards accrue as points. Checkout does not redeem those po
 
 ## Phase 2 verification and launch blockers
 
-- Flutter analysis and 23 tests passed. The headless Chrome suite passed the existing cash purchase and order tracking flow.
+- Flutter analysis and 24 tests passed. The headless Chrome suite passed the existing cash purchase and order tracking flow. The release smoke also verified Gujarati and Hindi switching, reload persistence, the PWA offline fallback, and PDF receipt download after a counter sale.
 - PostgreSQL 17 applied all migrations and ran all security and business fixtures. Independent sessions verified that one transaction wins the last stock unit, combo component, coupon redemption and society slot. The backup and restore drill preserved an order, its history, stock and authorization.
 - Eight Edge Function tests passed using mocked Razorpay and FCM requests. A local GoTrue and PostgREST smoke test also verified staff roles, the storefront pause, server-side coupon totals and limits, cash checkout, loyalty accrual and staff reconciliation access.
 - Flutter Web built locally and passed the initial bundle budget. The unprivileged Nginx prebuilt image passed its local smoke test.
