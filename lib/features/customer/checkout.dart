@@ -7,9 +7,12 @@ import 'package:go_router/go_router.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../growth/growth.dart';
+import '../payments/payment_actions.dart';
 import 'addresses.dart';
 import 'cart.dart';
 import 'cart_state.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 const _couponsEnabled = bool.fromEnvironment('ENABLE_COUPONS');
@@ -25,6 +28,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   final _instructions = TextEditingController();
   final _coupon = TextEditingController();
   Fulfillment _fulfillment = Fulfillment.pickup;
+  PaymentMethod _paymentMethod = PaymentMethod.cash;
   String? _selectedAddressId;
   String _slot = '';
   String _appliedCoupon = '';
@@ -43,24 +47,44 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Future<void> _addAddress() async {
-    final address = await editCustomerAddress(context);
+    final address = await editCustomerAddress(
+      context,
+      allowPreorderZones: _fulfillment == Fulfillment.society,
+    );
     if (address != null && mounted) {
-      setState(() => _selectedAddressId = address.id);
+      _selectAddress(address.id);
     }
+  }
+
+  void _selectAddress(String? id) => setState(() {
+    _selectedAddressId = id;
+    _slot = '';
+    _placementError = null;
+  });
+
+  void _selectFulfillment(Fulfillment fulfillment) {
+    if (_fulfillment == fulfillment) return;
+    setState(() {
+      _fulfillment = fulfillment;
+      _slot = '';
+      _placementError = null;
+    });
   }
 
   CheckoutRequest _request(
     Map<String, int> cart,
     Address? address, {
     String requestId = '',
+    PaymentMethod payment = PaymentMethod.cash,
   }) => CheckoutRequest(
     items: Map.unmodifiable(cart),
     fulfillment: _fulfillment,
     requestId: requestId,
     address: address,
     instructions: _instructions.text.trim(),
-    slot: _fulfillment == Fulfillment.delivery ? _slot : '',
+    slot: _fulfillment != Fulfillment.pickup ? _slot : '',
     coupon: _appliedCoupon,
+    payment: payment,
   );
 
   String _signature(
@@ -80,12 +104,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       request.coupon,
       for (final key in orderedKeys) [key, request.items[key]],
       if (placement) request.instructions,
+      if (placement) request.payment.name,
     ]);
   }
 
   Future<void> _place(CheckoutRequest details, BakeryUser user) async {
     if (_placing) return;
-    final current = _request(details.items, details.address);
+    final method = _paymentMethod;
+    final current = _request(details.items, details.address, payment: method);
     final signature = _signature(current, user, placement: true);
     if (_requestSignature != signature) {
       _requestSignature = signature;
@@ -95,6 +121,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       details.items,
       details.address,
       requestId: _requestId!,
+      payment: method,
     );
     final repository = ref.read(repositoryProvider);
     final cartController = ref.read(cartProvider.notifier);
@@ -103,17 +130,45 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       _placementError = null;
     });
     try {
-      final order = await repository.placeOrder(request);
+      final gateway = method == PaymentMethod.cash
+          ? null
+          : ref.read(gatewayPaymentsProvider);
+      if (method != PaymentMethod.cash &&
+          (gateway == null ||
+              ref.read(onlineCheckoutEnabledProvider).valueOrNull != true)) {
+        throw const BakeryException(
+          'Online checkout is unavailable. Choose cash or try again later.',
+        );
+      }
+      final handoff = await gateway?.prepare(request);
+      final orderId =
+          handoff?.orderId ?? (await repository.placeOrder(request)).id;
       cartController.removeOrderedItems(request.items);
       if (!mounted) return;
       ref.invalidate(productsProvider);
       ref.invalidate(ordersProvider);
-      context.go(BakeryRoutes.order(order.id));
+      context.go(BakeryRoutes.order(orderId));
+      if (handoff != null) {
+        if (handoff.state == GatewayHandoffState.pending) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                cx(
+                  context,
+                  'Payment is being prepared. Resume it from your order.',
+                ),
+              ),
+            ),
+          );
+        }
+        await handoff.open();
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
+        if (error is PaymentReservationClosed) _requestId = customerRequestId();
         _placing = false;
-        _placementError = errorText(error);
+        _placementError = cx(context, errorText(error));
       });
     }
   }
@@ -123,38 +178,67 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final cart = ref.watch(cartProvider);
     final userState = ref.watch(userProvider);
     final user = userState.valueOrNull;
+    final pickupAddress = ref.watch(storeAddressProvider);
     if (cart.isEmpty) {
       return CustomerPage(
         children: [
-          const PageHeading('Checkout'),
+          PageHeading(cx(context, 'Checkout')),
           CustomerNotice(
             icon: Icons.shopping_bag_outlined,
-            message: 'Your cart is empty',
+            message: cx(context, 'Your cart is empty'),
             action: FilledButton(
               onPressed: () => context.go(BakeryRoutes.categories),
-              child: const Text('Explore products'),
+              child: Text(cx(context, 'Explore products')),
             ),
           ),
         ],
       );
     }
-    final delivery = _fulfillment == Fulfillment.delivery;
+    final homeDelivery = _fulfillment == Fulfillment.delivery;
+    final societyDelivery = _fulfillment == Fulfillment.society;
+    final delivery = homeDelivery || societyDelivery;
+    final online = ref.watch(onlineCheckoutEnabledProvider).valueOrNull == true;
+    final growth = ref.watch(growthFlagsProvider).valueOrNull;
+    final societyEnabled = growth?.societyDelivery == true;
     final zones = ref.watch(zonesProvider).valueOrNull;
     final deliveryUnavailable = zones != null && !zones.any(allowsHomeDelivery);
     final savedAddresses = delivery && user != null
         ? ref.watch(addressesProvider)
         : null;
-    final list = savedAddresses?.valueOrNull ?? <Address>[];
+    final addresses = (savedAddresses?.valueOrNull ?? <Address>[])
+        .where(
+          (address) =>
+              zones == null ||
+              zones.any(
+                (zone) =>
+                    zone.id == address.zoneId &&
+                    zone.active &&
+                    (societyDelivery || allowsHomeDelivery(zone)),
+              ),
+        )
+        .toList();
     final selectedAddress = delivery
-        ? (list
+        ? (addresses
                   .where((address) => address.id == _selectedAddressId)
                   .firstOrNull ??
-              list.firstOrNull)
+              addresses.firstOrNull)
         : null;
+    final slotState = selectedAddress == null
+        ? null
+        : ref.watch(growthSlotsProvider(selectedAddress.zoneId));
+    final slots = (slotState?.valueOrNull ?? <GrowthSlot>[])
+        .where(
+          (slot) => slot.isSociety == societyDelivery && slot.remaining > 0,
+        )
+        .toList();
+    final slotSelected = slots.any((slot) => slot.id == _slot);
     final request = _request(cart, selectedAddress);
     final canQuote =
         user != null &&
-        (!delivery || (!deliveryUnavailable && selectedAddress != null));
+        (!delivery ||
+            (selectedAddress != null &&
+                (homeDelivery && !deliveryUnavailable ||
+                    societyEnabled && societyDelivery && slotSelected)));
     if (canQuote) {
       final signature = _signature(request, user);
       if (_quoteSignature != signature || _quote == null) {
@@ -170,7 +254,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'How would you like your order?',
+                cx(context, 'How would you like your order?'),
                 style: Theme.of(
                   context,
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
@@ -183,14 +267,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ChoiceChip(
                     key: const ValueKey('checkout-pickup'),
                     avatar: const Icon(Icons.storefront_outlined, size: 19),
-                    label: const Text('Store pickup'),
+                    label: Text(cx(context, 'Store pickup')),
                     selected: !delivery,
                     onSelected: _placing
                         ? null
-                        : (_) => setState(() {
-                            _fulfillment = Fulfillment.pickup;
-                            _placementError = null;
-                          }),
+                        : (_) => _selectFulfillment(Fulfillment.pickup),
                   ),
                   ChoiceChip(
                     key: const ValueKey('checkout-delivery'),
@@ -198,36 +279,50 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       Icons.delivery_dining_outlined,
                       size: 19,
                     ),
-                    label: const Text('Home delivery'),
-                    selected: delivery,
+                    label: Text(cx(context, 'Home delivery')),
+                    selected: homeDelivery,
                     onSelected: _placing || deliveryUnavailable
                         ? null
-                        : (_) => setState(() {
-                            _fulfillment = Fulfillment.delivery;
-                            _placementError = null;
-                          }),
+                        : (_) => _selectFulfillment(Fulfillment.delivery),
                   ),
+                  if (societyEnabled || societyDelivery)
+                    ChoiceChip(
+                      key: const ValueKey('checkout-society'),
+                      avatar: const Icon(Icons.apartment_outlined, size: 19),
+                      label: Text(cx(context, 'Society delivery')),
+                      selected: societyDelivery,
+                      onSelected: _placing || !societyEnabled
+                          ? null
+                          : (_) => _selectFulfillment(Fulfillment.society),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
-              if (deliveryUnavailable)
-                const Text(
-                  'Home delivery is currently unavailable. Pick up for free at $bakeryLocation.',
+              if (deliveryUnavailable && !societyDelivery)
+                Text(
+                  cx(
+                    context,
+                    'Home delivery is currently unavailable. Pick up for free at {location}.',
+                    {'location': pickupAddress},
+                  ),
                 )
               else if (!delivery)
-                const Text('Pick up for free at $bakeryLocation.')
+                Text(
+                  cx(context, 'Pick up for free at {location}.', {
+                    'location': pickupAddress,
+                  }),
+                )
               else if (user == null)
-                const Text('Sign in to choose or add a delivery address.')
+                Text(
+                  cx(context, 'Sign in to choose or add a delivery address.'),
+                )
               else ...[
                 savedAddresses!.when(
-                  data: (addresses) => _AddressSelection(
+                  data: (_) => _AddressSelection(
                     addresses: addresses,
                     selected: selectedAddress,
                     enabled: !_placing,
-                    onChanged: (id) => setState(() {
-                      _selectedAddressId = id;
-                      _placementError = null;
-                    }),
+                    onChanged: _selectAddress,
                     onAdd: _addAddress,
                   ),
                   loading: () => const LinearProgressIndicator(),
@@ -236,32 +331,41 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     retry: () => ref.invalidate(addressesProvider),
                   ),
                 ),
-                const SizedBox(height: 13),
-                DropdownButtonFormField<String>(
-                  initialValue: _slot,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Preferred delivery time',
-                    helperText: 'The bakery confirms your requested time.',
-                  ),
-                  onChanged: _placing
-                      ? null
-                      : (value) => setState(() => _slot = value ?? ''),
-                  items: const [
-                    DropdownMenuItem(
-                      value: '',
-                      child: Text('As soon as ready'),
+                if (selectedAddress != null) ...[
+                  const SizedBox(height: 13),
+                  if (societyDelivery && slotState?.isLoading == true)
+                    const LinearProgressIndicator()
+                  else if (societyDelivery && slotState?.hasError == true)
+                    CustomerError(
+                      slotState!.error!,
+                      retry: () => ref.invalidate(
+                        growthSlotsProvider(selectedAddress.zoneId),
+                      ),
+                    )
+                  else if (societyDelivery && slots.isEmpty)
+                    Text(
+                      cx(
+                        context,
+                        'No society delivery slots are available for this address.',
+                      ),
+                    )
+                  else
+                    _DeliveryTimePicker(
+                      key: ValueKey((
+                        selectedAddress.id,
+                        societyDelivery,
+                        slots.length,
+                      )),
+                      slots: slots,
+                      society: societyDelivery,
+                      selected: _slot,
+                      enabled: !_placing,
+                      onChanged: (value) => setState(() {
+                        _slot = value ?? '';
+                        _placementError = null;
+                      }),
                     ),
-                    DropdownMenuItem(
-                      value: 'Today, 4 pm–6 pm',
-                      child: Text('Today, 4 pm–6 pm'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Tomorrow, 10 am–12 pm',
-                      child: Text('Tomorrow, 10 am–12 pm'),
-                    ),
-                  ],
-                ),
+                ],
               ],
               const SizedBox(height: 14),
               TextField(
@@ -270,9 +374,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 maxLength: 250,
                 maxLines: 2,
                 decoration: InputDecoration(
-                  labelText: delivery
-                      ? 'Delivery instructions (optional)'
-                      : 'Pickup instructions (optional)',
+                  labelText: cx(
+                    context,
+                    delivery
+                        ? 'Delivery instructions (optional)'
+                        : 'Pickup instructions (optional)',
+                  ),
                   alignLabelWithHint: true,
                 ),
               ),
@@ -281,15 +388,66 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ),
         const SizedBox(height: 14),
         BakeryPanel(
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.payments_outlined),
-            title: Text(
-              delivery ? 'Cash on delivery' : 'Cash at pickup',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            subtitle: const Text('Pay when you receive your order.'),
-          ),
+          child: online || _paymentMethod != PaymentMethod.cash
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cx(context, 'Payment method'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final method in PaymentMethod.values)
+                          ChoiceChip(
+                            key: ValueKey('checkout-payment-${method.name}'),
+                            label: Text(
+                              cx(context, switch (method) {
+                                PaymentMethod.cash => 'Cash',
+                                PaymentMethod.upi => 'UPI',
+                                PaymentMethod.card => 'Pay online',
+                              }),
+                            ),
+                            selected: _paymentMethod == method,
+                            onSelected:
+                                _placing ||
+                                    (!online && method != PaymentMethod.cash)
+                                ? null
+                                : (_) => setState(() {
+                                    _paymentMethod = method;
+                                    _placementError = null;
+                                  }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      cx(
+                        context,
+                        _paymentMethod == PaymentMethod.cash
+                            ? 'Pay when you receive your order.'
+                            : 'Stock is held while you complete payment with Razorpay.',
+                      ),
+                    ),
+                  ],
+                )
+              : ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.payments_outlined),
+                  title: Text(
+                    cx(
+                      context,
+                      delivery ? 'Cash on delivery' : 'Cash at pickup',
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: Text(
+                    cx(context, 'Pay when you receive your order.'),
+                  ),
+                ),
         ),
       ],
     );
@@ -298,23 +456,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Order summary',
+            cx(context, 'Order summary'),
             style: Theme.of(
               context,
             ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 14),
-          if (_couponsEnabled) ...[
+          if (_couponsEnabled && growth?.coupons == true) ...[
             TextField(
               controller: _coupon,
               enabled: !_placing,
               textCapitalization: TextCapitalization.characters,
               onSubmitted: _placing ? null : (_) => _applyCoupon(),
               decoration: InputDecoration(
-                labelText: 'Coupon code',
+                labelText: cx(context, 'Coupon code'),
                 suffixIcon: TextButton(
                   onPressed: _placing ? null : _applyCoupon,
-                  child: const Text('Apply'),
+                  child: Text(cx(context, 'Apply')),
                 ),
               ),
             ),
@@ -331,13 +489,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   queryParameters: {'returnTo': BakeryRoutes.checkout},
                 ).toString(),
               ),
-              child: const Text('Sign in to continue'),
+              child: Text(cx(context, 'Sign in to continue')),
             )
           else if (!canQuote)
             Text(
-              deliveryUnavailable
-                  ? 'Select store pickup to continue.'
-                  : 'Choose a delivery address to check availability and see your total.',
+              cx(
+                context,
+                deliveryUnavailable
+                    ? 'Select store pickup to continue.'
+                    : 'Choose a delivery address to check availability and see your total.',
+              ),
             )
           else
             FutureBuilder<Quote>(
@@ -351,7 +512,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        errorText(snapshot.error!),
+                        cx(context, errorText(snapshot.error!)),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
                         ),
@@ -359,7 +520,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: () => setState(() => _quote = null),
-                        child: const Text('Check again'),
+                        child: Text(cx(context, 'Check again')),
                       ),
                     ],
                   );
@@ -368,18 +529,30 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SummaryLine('Items subtotal', money(quote.subtotal)),
+                    SummaryLine(
+                      cx(context, 'Items subtotal'),
+                      money(quote.subtotal),
+                    ),
                     const SizedBox(height: 8),
                     SummaryLine(
-                      'Delivery',
-                      quote.delivery == 0 ? 'Free' : money(quote.delivery),
+                      cx(context, 'Delivery'),
+                      quote.delivery == 0
+                          ? cx(context, 'Free')
+                          : money(quote.delivery),
                     ),
                     if (quote.discount > 0) ...[
                       const SizedBox(height: 8),
-                      SummaryLine('Discount', '−${money(quote.discount)}'),
+                      SummaryLine(
+                        cx(context, 'Discount'),
+                        '−${money(quote.discount)}',
+                      ),
                     ],
                     const Divider(height: 25),
-                    SummaryLine('Total due', money(quote.total), strong: true),
+                    SummaryLine(
+                      cx(context, 'Total due'),
+                      money(quote.total),
+                      strong: true,
+                    ),
                     if (_placementError != null) ...[
                       const SizedBox(height: 12),
                       Text(
@@ -393,7 +566,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     FilledButton(
                       key: const ValueKey('place-order'),
                       onPressed: _placing ? null : () => _place(request, user),
-                      child: Text(_placing ? 'Placing order…' : 'Place order'),
+                      child: Text(
+                        cx(
+                          context,
+                          _placing
+                              ? 'Placing order…'
+                              : _paymentMethod != PaymentMethod.cash
+                              ? 'Continue to payment'
+                              : 'Place order',
+                        ),
+                      ),
                     ),
                   ],
                 );
@@ -409,10 +591,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           child: TextButton.icon(
             onPressed: _placing ? null : () => context.go(BakeryRoutes.cart),
             icon: const Icon(Icons.arrow_back),
-            label: const Text('Back to cart'),
+            label: Text(cx(context, 'Back to cart')),
           ),
         ),
-        const PageHeading('Checkout'),
+        PageHeading(cx(context, 'Checkout')),
         LayoutBuilder(
           builder: (context, constraints) => constraints.maxWidth >= 730
               ? Row(
@@ -436,6 +618,58 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     _appliedCoupon = _coupon.text.trim().toUpperCase();
     _placementError = null;
   });
+}
+
+class _DeliveryTimePicker extends StatelessWidget {
+  const _DeliveryTimePicker({
+    super.key,
+    required this.slots,
+    required this.society,
+    required this.selected,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final List<GrowthSlot> slots;
+  final bool society, enabled;
+  final String selected;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final available = <String, String>{
+      if (!society) '': cx(context, 'As soon as ready'),
+      if (!society && slots.isEmpty) ...{
+        'Today, 4 pm–6 pm': cx(context, 'Today, 4 pm–6 pm'),
+        'Tomorrow, 10 am–12 pm': cx(context, 'Tomorrow, 10 am–12 pm'),
+      },
+      for (final slot in slots)
+        slot.id: society ? '${slot.society} · ${slot.label}' : slot.label,
+    };
+    return DropdownButtonFormField<String>(
+      initialValue: available.containsKey(selected) ? selected : null,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: cx(
+          context,
+          society
+              ? 'Choose a scheduled delivery slot.'
+              : 'Preferred delivery time',
+        ),
+        helperText: !society && slots.isEmpty
+            ? cx(context, 'The bakery confirms your requested time.')
+            : null,
+      ),
+      onChanged: enabled ? onChanged : null,
+      items: [
+        for (final time in available.entries)
+          DropdownMenuItem(
+            value: time.key,
+            child: Text(time.value, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+    );
+  }
 }
 
 class _AddressSelection extends ConsumerWidget {
@@ -464,8 +698,8 @@ class _AddressSelection extends ConsumerWidget {
             key: ValueKey(selected?.id),
             initialValue: selected?.id,
             isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Saved delivery address',
+            decoration: InputDecoration(
+              labelText: cx(context, 'Saved delivery address'),
             ),
             onChanged: enabled ? onChanged : null,
             items: [
@@ -484,7 +718,7 @@ class _AddressSelection extends ConsumerWidget {
               padding: const EdgeInsets.only(top: 7),
               child: Text(
                 '${zone.name} · Minimum ${money(zone.minimum)} · ${money(zone.fee)} delivery'
-                '${zone.areas.isEmpty ? '' : '\nServed areas: ${zone.areas}'}',
+                '${zone.areas.isEmpty ? '' : '\n${cx(context, 'Served areas: {areas}', {'areas': zone.areas})}'}',
                 style: TextStyle(color: mutedColor(context)),
               ),
             ),
@@ -493,7 +727,7 @@ class _AddressSelection extends ConsumerWidget {
         TextButton.icon(
           onPressed: enabled ? onAdd : null,
           icon: const Icon(Icons.add),
-          label: const Text('Add delivery address'),
+          label: Text(cx(context, 'Add delivery address')),
         ),
       ],
     );
