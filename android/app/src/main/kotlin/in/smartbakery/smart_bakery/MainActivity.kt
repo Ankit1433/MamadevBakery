@@ -1,6 +1,8 @@
 package `in`.smartbakery.smart_bakery
 
 import android.os.Build
+import android.print.PrintAttributes
+import android.print.PrintManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,6 +18,36 @@ class MainActivity : FlutterActivity() {
                 result.success(installedArm64Build())
             } else {
                 result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "in.smartbakery.smart_bakery/printing",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "printReceipt") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val pdf = call.argument<ByteArray>("pdf")
+            val title = call.argument<String>("title")?.take(80) ?: "Bakery receipt"
+            val widthMm = call.argument<Int>("widthMm")
+            val printManager = getSystemService(PrintManager::class.java)
+            if (pdf == null || pdf.size !in 6..5242880 ||
+                (widthMm != 58 && widthMm != 80) || printManager == null
+            ) {
+                result.success(false)
+                return@setMethodCallHandler
+            }
+            val receiptWidth = if (widthMm == 58) 2283 else 3150
+            val attributes = PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize("bakery-thermal-$widthMm", "$widthMm mm receipt", receiptWidth, 11811))
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .build()
+            try {
+                printManager.print(title, ReceiptPrintAdapter(title, pdf), attributes)
+                result.success(true)
+            } catch (_: RuntimeException) {
+                result.success(false)
             }
         }
     }
