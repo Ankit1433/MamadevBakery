@@ -472,10 +472,13 @@ class _NotificationInbox extends ConsumerWidget {
                 ),
                 title: Text(_title(context, notice)),
                 subtitle: Text(_details(context, notice)),
-                trailing: notice.orderId == null
-                    ? null
-                    : const Icon(Icons.chevron_right),
-                onTap: notice.orderId == null && notice.read
+                trailing: notice.orderId != null || notice.kind == 'cart'
+                    ? const Icon(Icons.chevron_right)
+                    : null,
+                onTap:
+                    notice.orderId == null &&
+                        notice.kind != 'cart' &&
+                        notice.read
                     ? null
                     : () => _view(context, ref, notice),
               ),

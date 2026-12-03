@@ -201,6 +201,7 @@ class _SocietyGroupBasketsState extends ConsumerState<SocietyGroupBaskets> {
 
   Widget _group(Map<String, dynamic> group, bool enabled) {
     final order = growthText(group, 'my_order_id');
+    final status = growthText(group, 'my_order_status');
     final invite = growthText(group, 'invite_code');
     final id = growthText(group, 'id');
     final saved = {
@@ -237,11 +238,12 @@ class _SocietyGroupBasketsState extends ConsumerState<SocietyGroupBaskets> {
             if (order.isNotEmpty)
               Text(
                 [
-                  _t(context, growthText(group, 'my_order_status')),
-                  _t(
-                    context,
-                    group['my_order_paid'] == true ? 'paid' : 'unpaid',
-                  ),
+                  _t(context, status),
+                  if (status != 'cancelled' && status != 'refunded')
+                    _t(
+                      context,
+                      group['my_order_paid'] == true ? 'paid' : 'unpaid',
+                    ),
                   money(growthInt(group, 'my_total')),
                   '#${order.split('-').first}',
                 ].join(' · '),
