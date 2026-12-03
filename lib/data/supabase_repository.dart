@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/models.dart';
 import '../core/repository.dart';
+import 'product_image.dart';
 import 'records.dart';
 
 class SupabaseBakeryRepository implements BakeryRepository {
@@ -261,27 +262,18 @@ class SupabaseBakeryRepository implements BakeryRepository {
 
   @override
   Future<String> uploadImage(String name, Uint8List bytes) async {
-    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
-      throw const BakeryException('Choose an image under 5 MB.');
-    }
-    final extension = name.split('.').last.toLowerCase();
-    final contentType = switch (extension) {
-      'jpg' || 'jpeg' => 'image/jpeg',
-      'png' => 'image/png',
-      'webp' => 'image/webp',
-      _ => throw const BakeryException('Choose a JPG, PNG or WebP image.'),
-    };
+    final image = validateProductImage(name, bytes);
     final random = Random.secure();
     final key = List.generate(
       16,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
-    final path = 'catalogue/$key.$extension';
+    final path = 'catalogue/$key.${image.extension}';
     final bucket = _client.storage.from('product-images');
     await bucket.uploadBinary(
       path,
       bytes,
-      fileOptions: FileOptions(contentType: contentType),
+      fileOptions: FileOptions(contentType: image.mime),
     );
     return bucket.getPublicUrl(path);
   }

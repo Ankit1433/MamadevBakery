@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
 import 'fixtures.dart';
+import 'product_image.dart';
 import 'records.dart';
 
 const _storageKey = 'smart_bakery.demo.v1';
@@ -610,9 +611,8 @@ class DemoBakeryRepository implements BakeryRepository {
   @override
   Future<String> uploadImage(String name, Uint8List bytes) async {
     _requireAdmin();
-    final ext = name.split('.').last.toLowerCase();
-    final mime = _imageMime(ext, bytes);
-    return 'data:$mime;base64,${base64Encode(bytes)}';
+    final image = validateProductImage(name, bytes);
+    return 'data:${image.mime};base64,${base64Encode(bytes)}';
   }
 
   @override
@@ -744,18 +744,6 @@ String _id() {
     16,
     (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
-}
-
-String _imageMime(String ext, Uint8List bytes) {
-  if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
-    throw const BakeryException('Choose an image under 5 MB.');
-  }
-  return switch (ext) {
-    'jpg' || 'jpeg' => 'image/jpeg',
-    'png' => 'image/png',
-    'webp' => 'image/webp',
-    _ => throw const BakeryException('Choose a JPG, PNG or WebP image.'),
-  };
 }
 
 bool _validAddress(Address address) {
