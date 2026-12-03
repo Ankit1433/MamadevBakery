@@ -2,6 +2,17 @@
 /// preserve their original spelling.
 const customerTranslations = <String, (String, String)>{
   'Home': ('હોમ', 'होम'),
+  'Update available': ('અપડેટ ઉપલબ્ધ છે', 'अपडेट उपलब्ध है'),
+  'Version {version} is ready to download.': (
+    'વર્ઝન {version} ડાઉનલોડ માટે તૈયાર છે.',
+    'वर्ज़न {version} डाउनलोड के लिए तैयार है।',
+  ),
+  'Download update': ('અપડેટ ડાઉનલોડ કરો', 'अपडेट डाउनलोड करें'),
+  'Later': ('પછી', 'बाद में'),
+  'Could not open the update download.': (
+    'અપડેટ ડાઉનલોડ ખોલી શકાયું નહીં.',
+    'अपडेट डाउनलोड नहीं खोला जा सका।',
+  ),
   'Categories': ('શ્રેણીઓ', 'श्रेणियाँ'),
   'Cart': ('કાર્ટ', 'कार्ट'),
   'Cart · {count}': ('કાર્ટ · {count}', 'कार्ट · {count}'),

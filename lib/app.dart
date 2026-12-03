@@ -13,6 +13,7 @@ import 'features/customer/customer.dart';
 import 'features/customer/localization.dart';
 import 'features/growth/customer_panel.dart';
 import 'features/payments/payment_actions.dart';
+import 'features/updates/github_android_updates.dart';
 
 class SmartBakeryApp extends ConsumerStatefulWidget {
   const SmartBakeryApp({super.key});
@@ -22,6 +23,8 @@ class SmartBakeryApp extends ConsumerStatefulWidget {
 }
 
 class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
+  final _androidUpdates = GitHubAndroidUpdates();
+
   late final GoRouter _router = GoRouter(
     routes: [
       ShellRoute(
@@ -29,7 +32,12 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
         routes: [
           GoRoute(
             path: BakeryRoutes.home,
-            builder: (context, state) => const HomeScreen(),
+            builder: (context, state) => githubAndroidUpdatesEnabled
+                ? AndroidUpdatePrompt(
+                    check: _androidUpdates.checkOnce,
+                    child: const HomeScreen(),
+                  )
+                : const HomeScreen(),
           ),
           GoRoute(
             path: BakeryRoutes.categories,

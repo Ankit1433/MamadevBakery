@@ -169,6 +169,12 @@ flutter build appbundle --release --dart-define-from-file=/path/private/public-c
 
 The JSON contains the public keys from the build settings and boolean values as strings. Upload `build/app/outputs/bundle/release/app-release.aab` to the internal Play testing track first. Use the Android SDK's `apksigner verify --print-certs` for an APK and `jarsigner -verify -verbose -certs` for the signed AAB. Verify launch, login, payments returning to orders, barcode permissions and opt-in push on the intended devices.
 
+### GitHub APK updates for Android staging
+
+Build the connected ARM64 staging APK with `--dart-define=ENABLE_GITHUB_ANDROID_UPDATES=true` and keep this flag off for Play builds. The app checks the feed once when the storefront opens in a new app session. A newer build offers **Download update** or **Later**. The download opens in the browser, and Android handles installation and preserves app data when the package ID and signing certificate match. An app version released before the update check needs one manual APK update.
+
+To publish the next staging update, increase the Flutter build number, sign with the existing staging key, and publish `Mamadev-Bakery-<version>-staging-arm64.apk` to GitHub. Download it back, verify the signing certificate, manifest version and checksum, then update `update.json` at the root of the `android-updates` branch. Set `packageId` to `in.smartbakery.smart_bakery`, `versionName` to the APK's numeric `major.minor.patch`, `versionCode` to the APK build number as an integer, and `revision` to the full lowercase Git commit SHA that contains the APK. The app constructs the URL in this repository from the immutable artifact revision. Publish the feed last so it always refers to a verified download.
+
 ## iOS
 
 Use macOS with Xcode and CocoaPods. The project targets iOS 15 or newer. Open `ios/Runner.xcworkspace`, choose the distribution team, set the registered bundle ID, and enable the signing capabilities used by the build. Increase the build number for each distribution upload.

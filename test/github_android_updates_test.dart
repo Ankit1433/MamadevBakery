@@ -1,0 +1,99 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_bakery/features/updates/github_android_updates.dart';
+
+const _revision = 'abcdef1234567890abcdef1234567890abcdef12';
+const _manifest = {
+  'packageId': 'in.smartbakery.smart_bakery',
+  'versionCode': 3,
+  'versionName': '1.1.1',
+  'revision': _revision,
+};
+
+void main() {
+  test(
+    'only a newer build resolves to a pinned APK in the bakery repository',
+    () {
+      final update = AndroidUpdate.fromManifest(_manifest, 2);
+      expect(update?.versionName, '1.1.1');
+      expect(
+        update?.apk.toString(),
+        'https://raw.githubusercontent.com/Ankit1433/MamadevBakery/'
+        '$_revision/Mamadev-Bakery-1.1.1-staging-arm64.apk',
+      );
+      expect(AndroidUpdate.fromManifest(_manifest, 3), isNull);
+      expect(AndroidUpdate.fromManifest(_manifest, 4), isNull);
+    },
+  );
+
+  test(
+    'rejects mismatched packages and malformed version or revision data',
+    () {
+      for (final fields in <Map<String, Object>>[
+        {'packageId': 'example.other'},
+        {'versionCode': '3'},
+        {'versionCode': 2200000000},
+        {'versionName': '1.1/other'},
+        {'revision': '../other'},
+        {'revision': 'https://example.com/other.apk'},
+      ]) {
+        expect(
+          AndroidUpdate.fromManifest({..._manifest, ...fields}, 2),
+          isNull,
+        );
+      }
+      expect(AndroidUpdate.fromManifest(null, 2), isNull);
+    },
+  );
+
+  testWidgets('asks before opening the APK URL', (tester) async {
+    Uri? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AndroidUpdatePrompt(
+          check: () async => AndroidUpdate.fromManifest(_manifest, 2),
+          child: const Scaffold(body: Text('Storefront')),
+          openDownload: (uri) async {
+            opened = uri;
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update available'), findsOneWidget);
+    expect(find.text('Version 1.1.1 is ready to download.'), findsOneWidget);
+    expect(opened, isNull);
+    await tester.tap(find.text('Download update'));
+    await tester.pumpAndSettle();
+    expect(opened, AndroidUpdate.fromManifest(_manifest, 2)?.apk);
+    expect(find.text('Update available'), findsNothing);
+  });
+
+  testWidgets('a late update check does not interrupt another screen', (
+    tester,
+  ) async {
+    final result = Completer<AndroidUpdate?>();
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        home: AndroidUpdatePrompt(
+          check: () => result.future,
+          child: const Scaffold(body: Text('Storefront')),
+        ),
+      ),
+    );
+    navigator.currentState!.push<void>(
+      MaterialPageRoute(builder: (_) => const Scaffold(body: Text('Checkout'))),
+    );
+    await tester.pumpAndSettle();
+    result.complete(AndroidUpdate.fromManifest(_manifest, 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Checkout'), findsOneWidget);
+    expect(find.text('Update available'), findsNothing);
+  });
+}
