@@ -23,15 +23,15 @@ if [[ ! "${SUPABASE_PUBLISHABLE_KEY:-}" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]]; t
 fi
 
 revision=$(git -C "$repo" rev-parse HEAD)
-git -C "$repo" merge-base --is-ancestor 6585a86 "$revision" ||
-  die 'Use a reviewed checkout descended from the 1.1.0 handoff commit.'
-changed=$(git -C "$repo" diff --name-only --no-renames --diff-filter=a 6585a86 "$revision" -- supabase/migrations)
+git -C "$repo" merge-base --is-ancestor 802e3fd "$revision" ||
+  die 'Use a reviewed checkout descended from the v1.2.0 release commit.'
+changed=$(git -C "$repo" diff --name-only --no-renames --diff-filter=a 802e3fd "$revision" -- supabase/migrations)
 [[ -z "$changed" ]] || die 'Published baseline migration files must remain intact.'
-additions=$(git -C "$repo" diff --name-only --no-renames --diff-filter=A 6585a86 "$revision" -- supabase/migrations)
+additions=$(git -C "$repo" diff --name-only --no-renames --diff-filter=A 802e3fd "$revision" -- supabase/migrations)
 while IFS= read -r migration; do
   [[ -n "$migration" ]] || continue
   filename=${migration##*/}
-  [[ "$filename" =~ ^[0-9]{14}_.+\.sql$ && "${filename%%_*}" > 20261201001400 ]] ||
+  [[ "$filename" =~ ^[0-9]{14}_.+\.sql$ && "${filename%%_*}" > 20261201001900 ]] ||
     die 'New migrations must sort after the last published baseline version.'
 done <<< "$additions"
 
@@ -60,7 +60,7 @@ migration_history() {
     if ($2 != "") print $2
   }' "$work/history" >"$work/applied"
   applied_count=$(awk 'END {print NR}' "$work/applied")
-  if ((applied_count < 14 || applied_count > local_count)) ||
+  if ((applied_count < 21 || applied_count > local_count)) ||
       ! head -n "$applied_count" "$work/expected" | cmp -s - "$work/applied"; then
     die 'Remote migration history does not match the reviewed staging upgrade path.'
   fi
@@ -83,6 +83,14 @@ if [[ "$mode" == release ]]; then
 fi
 "$repo/deploy/staging_backup.sh" check "$stage_ref" "$backup_dir"
 migration_history
+backup_count=$(awk 'END {print NR}' "$backup_dir/migration-history.txt")
+if [[ "$mode" == release ]] && ! cmp -s "$work/applied" "$backup_dir/migration-history.txt"; then
+  die 'The current migration history changed after the backup. Capture a fresh backup.'
+fi
+if ((backup_count < 21 || backup_count > applied_count)) ||
+    ! head -n "$backup_count" "$work/applied" | cmp -s - "$backup_dir/migration-history.txt"; then
+  die 'The verified backup must match the current migration history or its reviewed prefix.'
+fi
 
 cli db push --linked --yes
 migration_history

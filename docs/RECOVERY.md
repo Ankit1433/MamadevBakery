@@ -43,6 +43,12 @@ This command creates a test order, backs up a disposable PostgreSQL 17 database,
 scripts/qa/db-docker.sh --verify-restore
 ```
 
-Run `scripts/qa/db-docker.sh --verify-api --verify-restore --verify-upgrade` for an advanced release. It verifies the exact first 21 migration files, populates a disposable database and confirms order, identity and stock preservation through the incremental migrations. Keep the operator backup gate before altering the hosted schema. Roll back the client by publishing a corrected build with a higher Android build number. Leave database restoration to the reviewed recovery procedure after checking which newer orders and stock changes need reconciliation.
+Run `scripts/qa/db-docker.sh --verify-api --verify-restore --verify-upgrade` for an advanced release. It verifies both the exact 21-migration hosted baseline and the 30-migration v1.2 baseline. Separate populated databases preserve order, identity, stock, and v1.2 offline and credit records through the incremental migrations. Keep the operator backup gate before altering the hosted schema. Roll back the client by publishing a corrected build with a higher Android build number. Leave database restoration to the reviewed recovery procedure after checking which newer orders and stock changes need reconciliation.
 
 The drill validates the database mechanics with Supabase component stubs. It can run without production credentials. A staging restore with actual Auth, Storage and Realtime verifies the service configuration. [QA guide](QA.md)
+
+## Staging capture and resume
+
+The staging helper writes a verified-format archive to a new directory and checks that the source migration history stayed stable during capture. It publishes the directory only after the archive can be listed and the metadata is checksummed. The isolated restore test checks row security and client grants on the operational ledgers it finds.
+
+For a fresh rollout, the verified archive's migration history must exactly match the live pre-apply history. To resume a reviewed interrupted rollout, use the original restore-verified archive with `deploy/staging_rollout.sh apply BACKUP_DIR`. Its migration history must be a prefix of the current history for that same project. Record the interrupted batch, confirm which migrations ran, and keep any newer accepted orders and ledger entries available for reconciliation. [Staging runbook](STAGING_RUNBOOK.md)

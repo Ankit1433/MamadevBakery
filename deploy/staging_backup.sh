@@ -15,6 +15,19 @@ valid_ref() {
   [[ "$1" =~ ^[a-z0-9]{20}$ ]] || die 'Expected a 20-character Supabase project reference.'
 }
 
+read_history() {
+  psql -X -qAt --set ON_ERROR_STOP=1 --dbname="$1" \
+    -c 'select version from supabase_migrations.schema_migrations order by version'
+}
+
+validate_history() {
+  awk '
+    length($0) != 14 || $0 !~ /^[0-9]+$/ || (NR > 1 && $0 <= previous) { invalid = 1 }
+    { previous = $0 }
+    END { exit (NR == 0 || invalid) }
+  ' "$1" || die 'Backup migration history must contain ordered, unique version numbers.'
+}
+
 verify_files() {
   local dir=$1 file recorded actual ref revision
   [[ -d "$dir" ]] || die 'Backup directory does not exist.'
@@ -28,6 +41,7 @@ verify_files() {
   valid_ref "$ref"
   revision=$(cat "$dir/app-revision.txt")
   [[ "$revision" =~ ^[a-f0-9]{40}$ ]] || die 'Backup revision is invalid.'
+  validate_history "$dir/migration-history.txt"
 }
 
 verification_line() {
@@ -36,8 +50,8 @@ verification_line() {
   printf 'manifest_sha256=%s\nverification=postgresql17-application-restore\n' "$digest"
 }
 
-capture() {
-  local ref=$1 dir=$2 conn metadata host port user db version
+capture() (
+  local ref=$1 dir=$2 conn metadata host port user db version temporary
   valid_ref "$ref"
   [[ "${PGSERVICE:-}" =~ ^[a-zA-Z0-9_.-]+$ ]] ||
     die 'Set PGSERVICE to a protected PostgreSQL service. Use PGPASSFILE or a private password prompt.'
@@ -65,23 +79,30 @@ SQL
   [[ "$version" =~ ^17[0-9]{4}$ ]] || die 'This backup helper has been verified with PostgreSQL 17.'
   [[ "$(pg_dump --version)" == "pg_dump (PostgreSQL) 17."* ]] || die 'Install the PostgreSQL 17 client tools.'
 
-  mkdir -- "$dir"
-  git -C "$root" rev-parse HEAD > "$dir/app-revision.txt"
-  printf '%s\n' "$ref" > "$dir/source-project-ref.txt"
-  psql -X -qAt --set ON_ERROR_STOP=1 --dbname="$conn" \
-    -c 'select version from supabase_migrations.schema_migrations order by version' > "$dir/migration-history.txt"
-  [[ -s "$dir/migration-history.txt" ]] || die 'The source migration history is empty.'
+  temporary=$(mktemp -d "$(dirname -- "$dir")/.bakery-backup.XXXXXX")
+  trap 'rm -rf -- "$temporary"' EXIT
+  git -C "$root" rev-parse HEAD > "$temporary/app-revision.txt"
+  printf '%s\n' "$ref" > "$temporary/source-project-ref.txt"
+  read_history "$conn" > "$temporary/migration-history.txt"
+  validate_history "$temporary/migration-history.txt"
 
   # Auth and Storage schemas include database records and metadata. The backup
   # has no Storage object bytes and is not a full Supabase project export.
   pg_dump --dbname="$conn" --format=custom --no-owner \
     --schema=public --schema=bakery_private --schema=auth \
     --schema=storage --schema=extensions --schema=supabase_migrations \
-    --file="$dir/bakery.dump"
-  pg_restore --list "$dir/bakery.dump" > /dev/null
-  (cd "$dir" && sha256sum "${files[@]}" > SHA256SUMS)
+    --file="$temporary/bakery.dump"
+  pg_restore --list "$temporary/bakery.dump" > /dev/null
+  read_history "$conn" > "$temporary/current-migration-history.txt"
+  cmp -s "$temporary/migration-history.txt" "$temporary/current-migration-history.txt" ||
+    die 'Migrations changed during capture. Wait for them to finish and capture again.'
+  rm -- "$temporary/current-migration-history.txt"
+  (cd "$temporary" && sha256sum "${files[@]}" > SHA256SUMS)
+  mv -T --no-clobber -- "$temporary" "$dir"
+  [[ ! -e "$temporary" ]] || die 'The backup destination appeared during capture.'
+  trap - EXIT
   printf 'Captured the staging database archive. Run the isolated restore verification before rollout.\n'
-}
+)
 
 verify() (
   dir=$1
@@ -95,7 +116,7 @@ verify() (
   # Keep failure cleanup on exit since database commands install objects.
   trap 'docker rm -fv "$container" >/dev/null 2>&1 || true' EXIT
   for attempt in {1..60}; do
-    if docker exec "$container" pg_isready -U postgres -q; then break; fi
+    if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -q; then break; fi
     [[ "$attempt" != 60 ]] || die 'The isolated PostgreSQL target did not start.'
     sleep 1
   done
@@ -137,6 +158,8 @@ SQL
 
   docker exec -i "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d bakery_restore <<'SQL'
 do $$
+declare
+  ledger regclass;
 begin
   if to_regclass('auth.users') is null or to_regclass('storage.objects') is null
       or to_regclass('public.inventory_movements') is null
@@ -147,6 +170,21 @@ begin
       or not (select relrowsecurity from pg_class where oid = 'public.orders'::regclass) then
     raise exception 'Restored orders must retain their access controls';
   end if;
+  foreach ledger in array array[
+    to_regclass('bakery_private.offline_counter_uploads'),
+    to_regclass('bakery_private.counter_credit_notes'),
+    to_regclass('bakery_private.counter_item_returns'),
+    to_regclass('bakery_private.shop_credit_entries'),
+    to_regclass('bakery_private.shop_supplier_payment_entries')
+  ] loop
+    if ledger is not null and (
+      has_table_privilege('anon', ledger, 'select,insert,update,delete')
+      or has_table_privilege('authenticated', ledger, 'select,insert,update,delete')
+      or not (select relrowsecurity from pg_class where oid = ledger)
+    ) then
+      raise exception 'Restored ledger % must retain its access controls', ledger;
+    end if;
+  end loop;
 end;
 $$;
 set role anon;
