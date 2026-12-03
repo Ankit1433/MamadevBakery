@@ -13,6 +13,7 @@ import 'features/customer/customer.dart';
 import 'features/customer/appearance.dart';
 import 'features/customer/localization.dart';
 import 'features/growth/customer_panel.dart';
+import 'features/growth/growth_views.dart';
 import 'features/payments/payment_actions.dart';
 import 'features/updates/github_android_updates.dart';
 
@@ -43,6 +44,12 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
           GoRoute(
             path: BakeryRoutes.categories,
             builder: (context, state) => const CategoriesScreen(),
+          ),
+          GoRoute(
+            path: '/offers',
+            builder: (context, state) => GrowthCampaignView(
+              campaignId: state.uri.queryParameters['campaign'],
+            ),
           ),
           GoRoute(
             path: BakeryRoutes.cart,

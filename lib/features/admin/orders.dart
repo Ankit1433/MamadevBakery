@@ -240,6 +240,29 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _counterReturn(BakeryOrder order) async {
+    if (_busy) return;
+    final reason = await _showAdminDialog<String>(
+      context: context,
+      builder: (_) => _CounterReturnDialog(order: order, copy: widget.copy),
+    );
+    if (reason == null || !mounted) return;
+    await _action(() async {
+      final client = ref.read(connectedClientProvider);
+      if (client == null) {
+        throw const BakeryException('Reconnect to record the return.');
+      }
+      await client.rpc(
+        'record_counter_return',
+        params: {'p_order_id': order.id, 'p_reason': reason},
+      );
+      if (mounted) {
+        ref.invalidate(adminOrdersProvider);
+        ref.invalidate(_creditNote(order.id));
+      }
+    });
+  }
+
   String _actionLabel(OrderStatus status) => widget.copy(switch (status) {
     OrderStatus.confirmed => 'Accept order',
     OrderStatus.cancelled => 'Cancel order',
@@ -276,10 +299,17 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
         !order.paid &&
         order.status != OrderStatus.cancelled &&
         order.status != OrderStatus.refunded;
+    final advancedCounter =
+        advancedPosBuild &&
+        order.fulfillment == Fulfillment.counter &&
+        ref.watch(_advancedPosEnabled).valueOrNull == true;
+    final allowCounterReturn =
+        advancedCounter && order.paid && order.status == OrderStatus.delivered;
     final statusActions = nextOrderStatuses(order).where(
       (status) =>
           (!awaitingCapture || status == OrderStatus.cancelled) &&
-          (!onlinePayment || status != OrderStatus.refunded),
+          (!(onlinePayment || allowCounterReturn) ||
+              status != OrderStatus.refunded),
     );
     return PopScope(
       canPop: !_busy,
@@ -328,7 +358,8 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
               if (statusActions.isNotEmpty ||
                   allowDelivery ||
                   allowPayment ||
-                  onlineRefund != null) ...[
+                  onlineRefund != null ||
+                  allowCounterReturn) ...[
                 const Divider(height: 24),
                 _PanelTitle(copy('Actions')),
                 const SizedBox(height: 8),
@@ -366,6 +397,11 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
                         child: Text(_actionLabel(status)),
                       ),
                     if (onlineRefund != null) onlineRefund,
+                    if (allowCounterReturn)
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => _counterReturn(order),
+                        child: Text(copy('Record counter return')),
+                      ),
                     if (allowPayment)
                       OutlinedButton(
                         onPressed: _busy
@@ -441,6 +477,10 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
             child: Text(copy('Copy order summary')),
           ),
           _ReceiptButton(order: order, copy: copy, enabled: !_busy),
+          if (advancedCounter && !_busy)
+            _CounterPdfMenu(order: order, copy: copy),
+          if (advancedCounter && order.status == OrderStatus.refunded && !_busy)
+            _CounterCreditNoteButton(id: order.id, copy: copy),
           FilledButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
             child: Text(copy('Close')),

@@ -17,15 +17,22 @@ import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../analytics/analytics_panel.dart';
 import '../delivery/delivery_gateway.dart';
+import '../pos/android_print.dart';
+import '../pos/offline_counter.dart';
+import '../pos/pos_documents.dart';
+import 'catalogue_xlsx.dart';
 
 part 'dashboard.dart';
 part 'catalogue.dart';
 part 'stock_history.dart';
 part 'orders.dart';
 part 'sales.dart';
+part 'advanced_pos.dart';
 part 'translations.dart';
 part 'shop_operations.dart';
+part 'shop_accounting.dart';
 part 'cash_drawer.dart';
 part 'shop_settings.dart';
 part 'receipts.dart';
@@ -40,8 +47,10 @@ enum _Section {
   delivery('Delivery', Icons.local_shipping_outlined),
   counter('Counter billing', Icons.point_of_sale_outlined),
   purchases('Purchases', Icons.local_mall_outlined),
+  accounting('Accounting', Icons.account_balance_outlined),
   cashClose('Cash close', Icons.account_balance_wallet_outlined),
   reports('Reports', Icons.bar_chart_outlined),
+  analytics('Analytics', Icons.insights_outlined),
   growth('Growth', Icons.trending_up),
   settings('Store settings', Icons.settings_outlined);
 
@@ -64,11 +73,14 @@ class AdminScreen extends ConsumerWidget {
         .when(
           loading: () =>
               const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (error, _) => Scaffold(
-            body: Center(
-              child: _Retry(
-                error: error,
-                retry: () => ref.invalidate(userProvider),
+          error: (error, _) => _OfflineCounterFallback(
+            error: error,
+            fallback: Scaffold(
+              body: Center(
+                child: _Retry(
+                  error: error,
+                  retry: () => ref.invalidate(userProvider),
+                ),
               ),
             ),
           ),
@@ -235,12 +247,26 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                 _Section.delivery => _DeliveryOperations(
                                   copy: copy,
                                 ),
-                                _Section.counter => _Counter(copy: copy),
+                                _Section.counter => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _Counter(copy: copy),
+                                    const SizedBox(height: 12),
+                                    _AdvancedPosPanel(copy: copy),
+                                  ],
+                                ),
                                 _Section.purchases => _ShopPurchases(
                                   copy: copy,
                                 ),
                                 _Section.cashClose => _CashDrawer(copy: copy),
+                                _Section.accounting => _ShopAccounting(
+                                  copy: copy,
+                                ),
                                 _Section.reports => _Reports(copy: copy),
+                                _Section.analytics => AnalyticsPanel(
+                                  gujarati: _gujarati,
+                                ),
                                 _Section.settings => _ShopSettings(copy: copy),
                                 _Section.growth =>
                                   widget.growthPanel?.call(_gujarati) ??

@@ -7,6 +7,7 @@ import '../../core/providers.dart';
 import '../customer/localization.dart';
 import 'birthday_preferences.dart';
 import 'growth_data.dart';
+import 'growth_views.dart';
 
 class GrowthCustomerPanel extends ConsumerStatefulWidget {
   const GrowthCustomerPanel({super.key});
@@ -78,6 +79,8 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const GrowthBirthdayPreferences(),
+        if (flags != null && flags.retentionReady)
+          GrowthRetentionView(flags: flags),
         if (flags?.hasCustomerPanel == true)
           ref
               .watch(growthCustomerDataProvider)

@@ -67,6 +67,13 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
       context: context,
       builder: (_) => _ProductImport(
         copy: widget.copy,
+        preview: (rows) async {
+          try {
+            await client.rpc('preview_shop_products', params: {'p_rows': rows});
+          } on PostgrestException catch (error) {
+            if (error.code != 'PGRST202' && error.code != '42883') rethrow;
+          }
+        },
         upload: (rows) async {
           await client.rpc('import_shop_products', params: {'p_rows': rows});
         },
@@ -171,6 +178,15 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
           actions: [
             if (inventory && client != null)
               OutlinedButton.icon(
+                onPressed: () => _showAdminDialog<void>(
+                  context: context,
+                  builder: (_) => _ShopStockValuation(copy: copy),
+                ),
+                icon: const Icon(Icons.query_stats_outlined),
+                label: Text(copy('Stock value and reorder')),
+              ),
+            if (inventory && client != null)
+              OutlinedButton.icon(
                 onPressed: _exportingStock
                     ? null
                     : () => _exportInventory(client),
@@ -188,7 +204,7 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                 OutlinedButton.icon(
                   onPressed: () => _import(client),
                   icon: const Icon(Icons.upload_file_outlined),
-                  label: Text(copy('Import CSV')),
+                  label: Text(copy('Import catalogue')),
                 ),
               OutlinedButton.icon(
                 onPressed: () => _category(),

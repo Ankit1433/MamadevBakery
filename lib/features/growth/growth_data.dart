@@ -17,18 +17,27 @@ const growthFlagLabels = {
   'bulk_orders': 'Special-order requests',
   'personalized_catalogue': 'Personalized recommendations',
   'birthday_reminders': 'Birthday reminders',
+  'growth_memberships': 'Membership programmes',
+  'growth_feedback': 'Customer feedback',
+  'growth_campaigns': 'Festival campaigns',
 };
 
 class GrowthFlags {
   const GrowthFlags([this._values = const {}]);
 
   factory GrowthFlags.fromJson(Map<String, dynamic> data) => GrowthFlags({
-    for (final key in growthFlagLabels.keys) key: data[key] == true,
+    for (final key in growthFlagLabels.keys)
+      if (data.containsKey(key)) key: data[key] == true,
   });
 
   final Map<String, bool> _values;
 
   bool operator [](String key) => _values[key] ?? false;
+  bool supports(String key) => _values.containsKey(key);
+  bool get retentionReady => supports('growth_memberships');
+  bool get memberships => this['growth_memberships'];
+  bool get feedback => this['growth_feedback'];
+  bool get campaigns => this['growth_campaigns'];
   bool get coupons => this['coupons'];
   bool get combos => this['combos'];
   bool get societyDelivery => this['society_delivery'];

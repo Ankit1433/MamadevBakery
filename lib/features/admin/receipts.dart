@@ -174,3 +174,169 @@ class _CameraBarcodeDialogState extends State<_CameraBarcodeDialog> {
     ],
   );
 }
+
+class _CounterPdfMenu extends ConsumerWidget {
+  const _CounterPdfMenu({required this.order, required this.copy});
+  final BakeryOrder order;
+  final _Copy copy;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      PopupMenuButton<({PosPaper paper, bool print})>(
+        tooltip: copy('Save thermal receipt'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+          child: Text(copy('Thermal receipt')),
+        ),
+        itemBuilder: (_) => [
+          for (final paper in PosPaper.values)
+            PopupMenuItem(
+              value: (paper: paper, print: false),
+              child: Text('${paper.millimeters} mm PDF'),
+            ),
+          if (supportsAndroidReceiptPrinting)
+            for (final paper in PosPaper.values)
+              PopupMenuItem(
+                value: (paper: paper, print: true),
+                child: Text('${copy('Print')} ${paper.millimeters} mm'),
+              ),
+        ],
+        onSelected: (option) => _perform(context, () async {
+          final paper = option.paper;
+          final bytes = await posThermalReceipt(
+            order,
+            ref.read(storeNameProvider),
+            paper,
+          );
+          if (!context.mounted ||
+              ref.read(userProvider).valueOrNull?.isAdmin != true) {
+            return;
+          }
+          if (option.print) {
+            final started = await printAndroidReceipt(
+              bytes,
+              title: 'Receipt ${_orderNumber(order.id)}',
+              widthMm: paper.millimeters,
+            );
+            if (!started) {
+              throw const BakeryException(
+                'Android printing is unavailable on this device.',
+              );
+            }
+          } else {
+            await _savePosPdf(
+              'receipt-${order.id}-${paper.millimeters}.pdf',
+              bytes,
+            );
+          }
+        }),
+      );
+}
+
+final _creditNote = FutureProvider.autoDispose
+    .family<Map<String, dynamic>?, String>((ref, id) async {
+      final client = ref.watch(connectedClientProvider);
+      if (client == null) return null;
+      final data = await client.rpc(
+        'get_counter_credit_note',
+        params: {'p_order_id': id},
+      );
+      return data == null ? null : Map<String, dynamic>.from(data as Map);
+    });
+
+class _CounterCreditNoteButton extends ConsumerWidget {
+  const _CounterCreditNoteButton({required this.id, required this.copy});
+  final String id;
+  final _Copy copy;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final note = ref.watch(_creditNote(id)).valueOrNull;
+    if (note == null) return const SizedBox.shrink();
+    return TextButton(
+      onPressed: () => _perform(context, () async {
+        final bytes = await posCreditNote(
+          note,
+          ref.read(storeNameProvider),
+          PosPaper.wide,
+        );
+        if (!context.mounted ||
+            ref.read(userProvider).valueOrNull?.isAdmin != true) {
+          return;
+        }
+        await _savePosPdf('credit-note-${note['id']}.pdf', bytes);
+      }),
+      child: Text(copy('Save credit note PDF')),
+    );
+  }
+}
+
+class _CounterReturnDialog extends StatefulWidget {
+  const _CounterReturnDialog({required this.order, required this.copy});
+  final BakeryOrder order;
+  final _Copy copy;
+
+  @override
+  State<_CounterReturnDialog> createState() => _CounterReturnDialogState();
+}
+
+class _CounterReturnDialogState extends State<_CounterReturnDialog> {
+  final _form = GlobalKey<FormState>();
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: Text(widget.copy('Record counter return')),
+    content: Form(
+      key: _form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${money(widget.order.quote.total)} · ${widget.copy(widget.order.payment.label)}',
+          ),
+          const SizedBox(height: 8),
+          Text(
+            widget.copy(
+              'Record the return after refunding the full amount. Stock is unchanged.',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _reason,
+            maxLength: 200,
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: widget.copy('Return reason'),
+            ),
+            validator: (text) => text == null || text.trim().isEmpty
+                ? widget.copy('Enter a reason.')
+                : null,
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(widget.copy('Back')),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (_form.currentState?.validate() ?? false) {
+            Navigator.pop(context, _reason.text.trim());
+          }
+        },
+        child: Text(widget.copy('Record refund')),
+      ),
+    ],
+  );
+}

@@ -1,0 +1,129 @@
+part of 'analytics_panel.dart';
+
+const _summaryLabels = {
+  'merchandise': 'Merchandise after discounts',
+  'delivery': 'Delivery fees',
+  'refunds': 'Recorded refunds',
+  'net_sales': 'Net sales',
+  'previous_net_sales': 'Prior period',
+  'gross_margin': 'Gross margin before refunds',
+  'operating_expenses': 'Recorded operating expenses',
+  'operating_result': 'Estimated operating result',
+};
+
+Uint8List _analyticsCsv(_Row report) {
+  final rows = <List<Object?>>[
+    ['section', 'row', 'metric', 'value'],
+    ['range', 1, 'from', report['from']],
+    ['range', 1, 'to', report['to']],
+    ['range', 1, 'prior_from', report['previous_from']],
+    ['range', 1, 'prior_to', report['previous_to']],
+    [
+      'forecast_method',
+      1,
+      'basis',
+      '28 complete days; 7 product selling days; 14 store selling days',
+    ],
+  ];
+  for (final section in [
+    'summary',
+    'target',
+    'delivery',
+    'trend',
+    'products',
+    'categories',
+    'peak_hours',
+    'weekdays',
+    'inventory',
+    'forecasts',
+    'segments',
+    'pairs',
+  ]) {
+    final data = report[section];
+    final records = data is List ? _rows(data) : [_row(data)];
+    for (var index = 0; index < records.length; index++) {
+      for (final field in records[index].entries) {
+        rows.add([section, index + 1, field.key, field.value]);
+      }
+    }
+  }
+  final encoded = rows.map((line) => line.map(_csvCell).join(',')).join('\r\n');
+  return Uint8List.fromList(utf8.encode('$encoded\r\n'));
+}
+
+String _csvCell(Object? value) {
+  final raw = value?.toString() ?? '';
+  final protect =
+      value is String &&
+      (RegExp(r'^\s*[=+\-@]').hasMatch(raw) ||
+          raw.startsWith('\n') ||
+          raw.startsWith('\r') ||
+          raw.startsWith('\t'));
+  final safe = protect ? "'$raw" : raw;
+  return '"${safe.replaceAll('"', '""')}"';
+}
+
+Future<Uint8List> _analyticsPdf(
+  _Row report,
+  String Function(String) copy,
+) async {
+  final files = await Future.wait([
+    rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
+    rootBundle.load('assets/fonts/Roboto-Bold.ttf'),
+    rootBundle.load('assets/fonts/NotoSansGujarati-Regular.ttf'),
+    rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf'),
+  ]);
+  final theme = pw.ThemeData.withFont(
+    base: pw.Font.ttf(files[0]),
+    bold: pw.Font.ttf(files[1]),
+    fontFallback: [pw.Font.ttf(files[2]), pw.Font.ttf(files[3])],
+  );
+  final document = pw.Document(title: copy('Business analytics'));
+  final summary = _row(report['summary']);
+  String formatMoney(Object? value) =>
+      value == null ? copy('Unavailable') : money(_integer(value));
+  document.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      theme: theme,
+      maxPages: 24,
+      build: (context) => [
+        pw.Text(
+          copy('Business analytics'),
+          style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+        ),
+        pw.SizedBox(height: 8),
+        pw.Text('${report['from']} – ${report['to']}'),
+        pw.Text(
+          copy('Paid, completed sales and recorded refunds in Surat time.'),
+        ),
+        pw.Text('Internal management report'),
+        pw.SizedBox(height: 12),
+        pw.TableHelper.fromTextArray(
+          data: [
+            for (final item in _summaryLabels.entries)
+              [copy(item.value), formatMoney(summary[item.key])],
+          ],
+        ),
+        pw.SizedBox(height: 14),
+        pw.Text(
+          copy('Sales trends'),
+          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+        ),
+        pw.SizedBox(height: 8),
+        pw.TableHelper.fromTextArray(
+          headers: ['Period', copy('Net sales'), copy('Completed paid orders')],
+          data: [
+            for (final period in _rows(report['trend']))
+              [
+                period['period'],
+                formatMoney(period['net_sales']),
+                period['orders'],
+              ],
+          ],
+        ),
+      ],
+    ),
+  );
+  return document.save();
+}

@@ -174,8 +174,13 @@ const _importHeader = [
 ];
 
 class _ProductImport extends StatefulWidget {
-  const _ProductImport({required this.copy, required this.upload});
+  const _ProductImport({
+    required this.copy,
+    required this.preview,
+    required this.upload,
+  });
   final _Copy copy;
+  final Future<void> Function(List<_OpsRow>) preview;
   final Future<void> Function(List<_OpsRow>) upload;
 
   @override
@@ -195,18 +200,24 @@ class _ProductImportState extends State<_ProductImport> {
       final selection = await FilePicker.platform.pickFiles(
         allowMultiple: false,
         type: FileType.custom,
-        allowedExtensions: const ['csv'],
+        allowedExtensions: const ['csv', 'xlsx'],
         withData: true,
       );
       if (selection == null || !mounted) return;
       final file = selection.files.single;
       final bytes = file.bytes;
-      if (bytes == null || bytes.length > 250000) {
+      final workbook = file.extension?.toLowerCase() == 'xlsx';
+      final fileLimit = workbook ? catalogueWorkbookMaxBytes : 250000;
+      if (bytes == null || bytes.length > fileLimit) {
         throw FormatException(
-          widget.copy('Choose a UTF-8 CSV file up to 250 KB.'),
+          widget.copy('Choose a CSV up to 250 KB or XLSX up to 512 KB.'),
         );
       }
-      final rows = _parseImport(utf8.decode(bytes));
+      final rows = workbook
+          ? _catalogueRows(readCatalogueWorkbook(bytes))
+          : _parseImport(utf8.decode(bytes));
+      await widget.preview(rows);
+      if (!mounted) return;
       setState(() {
         _rows = rows;
         _fileName = file.name;
@@ -229,11 +240,11 @@ class _ProductImportState extends State<_ProductImport> {
   Widget build(BuildContext context) {
     final copy = widget.copy;
     return _AdminForm(
-      title: copy('Import products from CSV'),
+      title: copy('Import catalogue'),
       copy: copy,
       onSave: () {
         if (_rows.isEmpty || _picking) {
-          throw BakeryException(copy('Choose a valid CSV file first.'));
+          throw BakeryException(copy('Choose a valid import file first.'));
         }
         return widget.upload(_rows);
       },
@@ -245,13 +256,18 @@ class _ProductImportState extends State<_ProductImport> {
         ),
         SelectableText(_importHeader.join(',')),
         Text(copy('Use existing category names and integer values in paise.')),
+        Text(
+          copy(
+            'For Excel, use one sheet with barcodes stored as text and paste values instead of formulas.',
+          ),
+        ),
         Wrap(
           spacing: 8,
           children: [
             OutlinedButton.icon(
               onPressed: _picking ? null : _pick,
               icon: const Icon(Icons.upload_file_outlined),
-              label: Text(copy('Choose CSV')),
+              label: Text(copy('Choose CSV or XLSX')),
             ),
             TextButton(
               onPressed: () => _perform(
@@ -340,21 +356,24 @@ List<_OpsRow> _parseImport(String source) {
     throw const FormatException('The CSV has an unfinished quoted field.');
   }
   if (record.isNotEmpty || value.isNotEmpty || closingQuote) addRecord();
+  return _catalogueRows(records);
+}
+
+List<_OpsRow> _catalogueRows(List<List<String>> records) {
   if (records.isEmpty ||
       records.first.length != _importHeader.length ||
       !_importHeader.asMap().entries.every(
         (pair) => pair.value == records.first[pair.key],
       )) {
-    throw const FormatException(
-      'The CSV header must match the sample exactly.',
-    );
+    throw const FormatException('The header must match the sample exactly.');
   }
   if (records.length == 1) {
-    throw const FormatException('The CSV contains no products.');
+    throw const FormatException('The file contains no products.');
   }
 
   final rows = <_OpsRow>[];
   final barcodes = <String>{};
+  final controlCharacters = RegExp(r'[\x00-\x1f\x7f]');
   for (final (index, fields) in records.skip(1).indexed) {
     final number = index + 2;
     if (fields.length != _importHeader.length) {
@@ -371,6 +390,9 @@ List<_OpsRow> _parseImport(String source) {
     if (name.isEmpty ||
         name.length > 140 ||
         category.isEmpty ||
+        category.length > 120 ||
+        controlCharacters.hasMatch(name) ||
+        controlCharacters.hasMatch(category) ||
         !RegExp(r'^[0-9A-Za-z][0-9A-Za-z._-]{1,79}$').hasMatch(barcode) ||
         price == null ||
         price < 1 ||

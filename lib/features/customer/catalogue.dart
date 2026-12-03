@@ -7,6 +7,7 @@ import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
 import '../growth/growth.dart';
+import '../growth/growth_views.dart';
 import 'cart_state.dart';
 import 'shell.dart';
 import 'localization.dart';
@@ -26,6 +27,8 @@ class HomeScreen extends ConsumerWidget {
     final name = ref.watch(storeNameProvider);
     final location = ref.watch(storeAddressProvider);
     final demo = ref.watch(repositoryProvider).isDemo;
+    final campaigns =
+        ref.watch(growthFlagsProvider).valueOrNull?.campaigns == true;
     final suggestions = demo
         ? null
         : ref.watch(growthPurchaseSuggestionsProvider).valueOrNull;
@@ -66,6 +69,22 @@ class HomeScreen extends ConsumerWidget {
           const SizedBox(height: 14),
         ],
         _HeroBanner(canDeliver: canDeliver),
+        if (campaigns)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => context.go('/offers'),
+              icon: const Icon(Icons.local_offer_outlined),
+              label: Text(
+                customerLocalized(
+                  context,
+                  english: 'Festival offers',
+                  gujarati: 'તહેવારની ઓફર્સ',
+                  hindi: 'त्योहार के ऑफ़र',
+                ),
+              ),
+            ),
+          ),
         const SizedBox(height: 24),
         _StoreServices(canDeliver: canDeliver),
         const SizedBox(height: 29),
@@ -903,6 +922,10 @@ class ProductScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _ProductOverview(key: ValueKey(id), product: product),
+                    ProductShareView(
+                      productId: product.id,
+                      title: product.name,
+                    ),
                     if (related.isNotEmpty) ...[
                       const SizedBox(height: 28),
                       _SectionHeader(title: cx(context, 'You might also like')),

@@ -154,7 +154,9 @@ class _ShopPurchases extends ConsumerWidget {
         lines: _opsRows(order['lines']),
         receive: (values) async {
           await client.rpc(
-            'receive_shop_purchase_order',
+            values.containsKey('lines')
+                ? 'receive_shop_purchase_shipment'
+                : 'receive_shop_purchase_order',
             params: {'p_id': order['id'], 'p_receipt': values},
           );
         },
@@ -263,6 +265,7 @@ class _ShopPurchases extends ConsumerWidget {
                       '${_orderNumber(order['id'] as String)} · ${copy(switch (order['status']) {
                         'received' => 'Stock received',
                         'cancelled' => 'Cancelled',
+                        _ when _opsInt(order, 'receipt_count') > 0 => 'Partially received',
                         _ => 'Awaiting stock',
                       })}',
                     ),
@@ -275,6 +278,11 @@ class _ShopPurchases extends ConsumerWidget {
                           title: Text(
                             '${line['quantity']} × ${line['product']}',
                           ),
+                          subtitle: line['line_number'] != null
+                              ? Text(
+                                  '${copy('Received')} ${line['received_quantity']} · ${copy('Remaining')} ${line['remaining_quantity']}',
+                                )
+                              : null,
                           trailing: Text(money(_opsInt(line, 'unit_cost'))),
                         ),
                       if (order['status'] == 'ordered')
@@ -665,13 +673,64 @@ class _ReceivePurchaseOrder extends StatefulWidget {
 
 class _ReceivePurchaseOrderState extends State<_ReceivePurchaseOrder> {
   final _invoice = TextEditingController();
+  final _requestId = _OperationRequestId();
   DateTime _day = _todayInSurat();
   late final _expiries = List<DateTime?>.filled(widget.lines.length, null);
+  late final _supportsShipments = widget.lines.every(
+    (line) => line.containsKey('line_number'),
+  );
+  late final _quantities = [
+    for (final line in widget.lines)
+      TextEditingController(text: '${_opsInt(line, 'remaining_quantity')}'),
+  ];
+  late final _costs = [
+    for (final line in widget.lines)
+      TextEditingController(
+        text: (_opsInt(line, 'unit_cost') / 100).toStringAsFixed(2),
+      ),
+  ];
 
   @override
   void dispose() {
     _invoice.dispose();
+    for (final field in [..._quantities, ..._costs]) {
+      field.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    final data = <String, Object?>{
+      'invoice_number': _invoice.text.trim(),
+      'purchased_on': _isoDay(_day),
+    };
+    if (!_supportsShipments) {
+      data['expiries'] = [
+        for (final expiry in _expiries) expiry == null ? null : _isoDay(expiry),
+      ];
+      await widget.receive(data);
+      return;
+    }
+    final rows = <_OpsRow>[];
+    for (var index = 0; index < widget.lines.length; index++) {
+      final quantity = int.parse(_quantities[index].text.trim());
+      if (quantity == 0) continue;
+      rows.add({
+        'line_number': widget.lines[index]['line_number'],
+        'quantity': quantity,
+        'unit_cost': _parsePaise(_costs[index].text)!,
+        'expires_on': _expiries[index] == null
+            ? null
+            : _isoDay(_expiries[index]!),
+      });
+    }
+    if (rows.isEmpty) {
+      throw BakeryException(
+        widget.copy('Enter at least one received quantity.'),
+      );
+    }
+    data['lines'] = rows;
+    await widget.receive({...data, 'request_id': _requestId.forData(data)});
   }
 
   Future<void> _selectDate([int? index]) async {
@@ -700,7 +759,9 @@ class _ReceivePurchaseOrderState extends State<_ReceivePurchaseOrder> {
       fields: [
         Text(
           copy(
-            'Check that all quantities and costs match the supplier invoice.',
+            _supportsShipments
+                ? 'Enter quantities on this invoice. Use 0 for items still due.'
+                : 'Check that all quantities and costs match the supplier invoice.',
           ),
         ),
         _input(_invoice, copy, 'Invoice number', required: true),
@@ -717,6 +778,25 @@ class _ReceivePurchaseOrderState extends State<_ReceivePurchaseOrder> {
             '${widget.lines[index]['quantity']} × ${widget.lines[index]['product']}'
             ' · ${money(_opsInt(widget.lines[index], 'unit_cost'))}',
           ),
+          if (_supportsShipments) ...[
+            TextFormField(
+              controller: _quantities[index],
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(labelText: copy('Received quantity')),
+              validator: (value) {
+                final count = int.tryParse(value?.trim() ?? '');
+                return count == null ||
+                        count < 0 ||
+                        count >
+                            _opsInt(widget.lines[index], 'remaining_quantity')
+                    ? copy('Enter a quantity up to the remaining units.')
+                    : null;
+              },
+            ),
+            if ((int.tryParse(_quantities[index].text.trim()) ?? 0) > 0)
+              _paiseInput(_costs[index], copy, 'Unit purchase cost (₹)'),
+          ],
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -738,14 +818,7 @@ class _ReceivePurchaseOrderState extends State<_ReceivePurchaseOrder> {
           ),
         ],
       ],
-      onSave: () => widget.receive({
-        'invoice_number': _invoice.text.trim(),
-        'purchased_on': _isoDay(_day),
-        'expiries': [
-          for (final expiry in _expiries)
-            expiry == null ? null : _isoDay(expiry),
-        ],
-      }),
+      onSave: _save,
     );
   }
 }

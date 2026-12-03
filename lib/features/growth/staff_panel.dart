@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import 'growth_data.dart';
+import 'retention_panels.dart';
 
 part 'staff_editors.dart';
 
@@ -105,18 +106,20 @@ class _GrowthAdminPanelState extends ConsumerState<GrowthAdminPanel> {
         const SizedBox(height: 12),
         _section('Features', Icons.toggle_on_outlined, [
           for (final item in growthFlagLabels.entries)
-            SwitchListTile(
-              title: Text(tr(item.value)),
-              value: configured[item.key],
-              onChanged: _saving
-                  ? null
-                  : (value) {
-                      _action('save_growth_flags', {
-                        'p_flags': {item.key: value},
-                      });
-                    },
-            ),
+            if (configured.supports(item.key))
+              SwitchListTile(
+                title: Text(tr(item.value)),
+                value: configured[item.key],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        _action('save_growth_flags', {
+                          'p_flags': {item.key: value},
+                        });
+                      },
+              ),
         ]),
+        GrowthRetentionStaffPanel(flags: configured, coupons: coupons),
         _section('Coupons', Icons.local_offer_outlined, [
           for (final coupon in coupons)
             _entry(
