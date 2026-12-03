@@ -45,9 +45,11 @@ Export `SUPABASE_PROJECT_REF` and the staging `SUPABASE_PUBLISHABLE_KEY` for the
 
 For GitHub Actions, create a `staging` environment, restrict it to `work`, and configure environment approval if your plan supports it. Add environment variables `SUPABASE_STAGING_PROJECT_REF` and `SUPABASE_PUBLISHABLE_KEY`, and environment secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`. Run **Supabase staging rollout** in `plan` mode before using `apply`. The workflow requires backup confirmation for `apply` and runs only when dispatched. Keep these credentials in the environment, using an account authorised for the target project and revoking access when it is no longer needed.
 
+If using the Supabase SQL Editor instead of the CLI, download `MamadevBakery-Staging-Upgrade-1.1.0.sql` from the release assets. Take a recoverable backup, open the verified staging project and run the entire file in a new query. The file checks the exact baseline migration history, applies the seven migrations in a transaction, and records them in the CLI migration history. Verify the result shows 21 migrations. Deploy the Edge Functions separately using the CLI or the staging workflow.
+
 ### Auth and staff setup
 
-In Supabase **Authentication → URL Configuration**, set the Site URL to the exact HTTPS staging storefront origin and allow only the exact URLs used for confirmation and recovery. Keep localhost in the separate local project. Use a domain and SMTP sender you control before inviting real customers. Test sign-up, confirmation and subsequent sign-in on each target platform. For a private cash-checkout test before SMTP is configured, create a disposable confirmed account in **Authentication → Users**.
+In Supabase **Authentication → URL Configuration**, set the Site URL to the exact HTTPS staging storefront origin and allow the URLs used for confirmation and recovery. The Flutter Web recovery link uses the storefront origin and path followed by `/#/profile?reset-password=true`. Open the link in the browser profile that requested it so the PKCE verifier is available. Android and iOS customers can recover access through the Web storefront. Keep localhost in the separate local project. Use a domain and SMTP sender you control before inviting real customers. Test sign-up, confirmation, recovery and subsequent sign-in against the intended hosted configuration. For a private cash-checkout test before SMTP is configured, create a disposable confirmed account in **Authentication → Users**.
 
 For staff access, first confirm the staff identity in Auth, then grant its role from the database administration console using the exact confirmed email or user ID. Verify the account can open the staff console and that an ordinary customer is denied from a separate session. [Staff role setup](../supabase/README.md#local-supabase)
 
@@ -138,6 +140,16 @@ select cron.schedule(
 ```
 
 When restoring a database or pausing automated order creation, leave the job stopped until the restored plans and customer choices have been reviewed.
+
+For opted-in birthday reminders, enable the birthday reminder setting after testing consent and add a separate database-owner job. This queues reminders for birthdays seven days away using the Surat date and deduplicates each customer's event for the year.
+
+```sql
+select cron.schedule(
+  'bakery-birthday-reminders',
+  '20 * * * *',
+  $$select public.queue_growth_birthday_reminders(100);$$
+);
+```
 
 ## Android
 

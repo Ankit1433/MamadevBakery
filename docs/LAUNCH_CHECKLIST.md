@@ -29,10 +29,13 @@
 - [ ] Configure the Firebase project and app identifiers for each supported platform. Set `BAKERY_FCM_SERVICE_ACCOUNT` and `BAKERY_NOTIFICATION_WORKER_SECRET` in the Edge Function secret store. Set `BAKERY_NOTIFICATION_APP_URL` to the storefront HTTPS origin if push messages should link to orders.
 - [ ] For iOS push, configure the Apple signing team and APNs key or certificate in Firebase. For Web push, configure the HTTPS origin, service worker, and public VAPID key.
 - [ ] Exercise opt-in, opt-out, sign-out, token rotation and all supported order status messages on actual devices. Confirm the WhatsApp number belongs to the shop.
+- [ ] Verify birthday reminder consent and scheduler deduplication. Verify that a coupon announcement only reaches subscribed devices of customers who enabled promotional push.
 
 ## Shop and builds
 
 - [ ] Verify scanner fallback, checkout while the shop is closed, partial failures in receiving and import, retail receipts, cash collection and an IST daily close on staging.
+- [ ] Test customer password recovery and deletion with expendable accounts. Verify order and inventory history, privacy redaction and staff access from separate accounts.
+- [ ] Test a supplier purchase order, exact-batch disposal, a society delivery batch, proof of handoff and delivery contribution with staging data.
 - [ ] Use a release signing keystore and upload key for Android. Verify signed APK and AAB outputs and run a checkout and camera/notification smoke test on affordable hardware.
 - [ ] Build and sign iOS with Xcode and the intended bundle identifier. Verify permissions and checkout on a device. The bundled Firebase dependencies require iOS 15 or later.
 - [ ] Run static analysis, Flutter tests, PostgreSQL role and concurrency regressions, browser checkout and the web size check. Record the artifact version and roll-back version.

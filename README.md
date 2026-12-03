@@ -11,7 +11,7 @@ Mamadev Bakery is a Flutter storefront and staff dashboard for a family bakery a
 
 **Stack** · Flutter, Dart, Riverpod, GoRouter, Supabase, PostgreSQL, and Supabase Edge Functions.
 
-**Project status** · The local demo runs with sample data. The [implementation tracker](docs/PROGRESS.md) records verified web and database workflows. See the [launch checklist](docs/LAUNCH_CHECKLIST.md) for hosted validation and platform release requirements.
+**Project status** · The local demo runs with sample data. The existing Supabase staging project has the first 14 migrations and its sample catalogue. Apply the incremental migrations before testing the current connected build. [Implementation tracker](docs/PROGRESS.md)
 
 ## Storefront screenshots
 
@@ -70,13 +70,20 @@ Register a test account in the app, open the confirmation email in the local mai
 - The staff console supports barcode lookup and optional mobile camera scanning, receipt PDFs, suppliers and purchases, inactive product CSV import, cash closing, delivery contribution and public storefront settings.
 - Razorpay adds online checkout, payment reservations, retries and reconciliation, with refund requests for eligible orders. Online payments and push ship behind flags. Outbound services need staging credentials and an acceptance pass before activation.
 
+## Current release
+
+- Customers can request Web password recovery, review privacy settings, remove eligible accounts, and see in-stock suggestions based on their own completed paid purchases.
+- Staff can create supplier purchase orders, receive their matching invoice, record exact-batch stock disposal, export inventory, and view net product revenue and gross margin.
+- The connected dispatch board groups society orders by slot, records rider assignment, and records how delivery was handed off.
+- Connected growth settings cover dated birthday cake and festival hamper enquiries, birthday reminder consent, and controls for promotional offers. [Admin user guide](docs/OPERATIONS.md)
+
 ## Build and verify
 
 ```sh
 flutter pub get --enforce-lockfile
 flutter analyze
 flutter test
-scripts/qa/db-docker.sh --verify-restore
+scripts/qa/db-docker.sh --verify-api --verify-restore
 REQUIRE_CONNECTED_BACKEND=false dart deploy/build_web.dart
 scripts/qa/web-budget.sh
 ```
@@ -96,5 +103,6 @@ Local demo mode retains the sample catalogue, cash checkout and counter workflow
 - [Contributor guide](AGENTS.md) describes shared contracts and workstream ownership.
 - [Implementation tracker](docs/PROGRESS.md) records integration and verification.
 - [QA guide](docs/QA.md) has browser, database and performance commands.
+- [Acceptance and test report](docs/ACCEPTANCE.md) records feature coverage and staging limitations.
 - [Shop operations](docs/OPERATIONS.md) covers daily work.
 - [Production launch checklist](docs/LAUNCH_CHECKLIST.md) lists approvals, credentials and release checks.

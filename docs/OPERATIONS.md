@@ -12,6 +12,10 @@ Open the staff console at `/#/admin` on Web or from the app’s account screen. 
 
 Use **Overview** to review low, expiring and expired stock. Set the expiry alert window in **Store settings** and edit a product’s low-stock threshold in **Products**. Remove expired or damaged items from sale and record the stock adjustment. Checkout excludes expired batches and uses expiry order when deducting available inventory. Receiving records the actual purchase cost on the invoice. Sales margin uses the product cost recorded at sale time. Update the product’s cost when it changes.
 
+Use **Purchases → New purchase order** to record expected items before an invoice arrives. Open the pending purchase order and choose **Receive order** after matching its quantities to the invoice. Enter the invoice details and each line’s expiry date. The receipt updates the purchase, stock and movement history together. One matching invoice receives the order in full. For a partial shipment, use direct invoice receiving and cancel or replace the pending plan so the received quantities are recorded once.
+
+Use **Inventory → Stock batches → Discard stock** and select the exact batch and quantity for damaged or expired items. Include the reason. **Export stock CSV** saves the batch snapshot. In **Reports**, product revenue includes the product’s share of an order discount, and gross profit subtracts the cost saved on the order lines. Delivery contribution is reported separately.
+
 ## Import catalogue products
 
 From **Products → Import CSV**, copy the sample header or select a UTF-8 CSV file. The file may contain up to 200 items and 250 KB.
@@ -48,10 +52,27 @@ In **Store settings**, update the bakery name, WhatsApp number, address and publ
 
 **Delivery zones** accepts covered locality names, the minimum order, standard fee, an optional free-delivery threshold, and preorder rules. The backend checks zone eligibility, minimum order and fees at checkout.
 
+## Dispatch and confirm delivery
+
+1. Confirm, prepare and pack the order in **Orders**.
+2. Open **Delivery → Dispatch board**. Packed orders for the same society slot appear together. Confirm the destinations and slot before handing over the batch.
+3. Choose **Dispatch order** or **Dispatch society batch**. Enter the rider and an optional booking reference. For an outside courier, arrange the booking with that provider and enter the reference from the booking.
+4. After handoff, choose **Record proof of delivery** and select the handoff method. The board saves the method and time for staff. Record collected cash separately and enter any rider expense from the order.
+
+Use **Delivery zones** on the same screen to manage service areas. Test Udhna Teen Rasta and Udhna Gam first, using a staging address and the configured minimum order. Confirm scheduled slot capacity and service coverage before enabling other areas.
+
+## Manage offers and enquiries
+
+Use **Growth** to configure coupons and component recipes. Checkout checks prices, stock, coupon limits and known merchandise cost before accepting the promotion. Use a component recipe for a ready-made festival hamper, or review custom festival hampers, birthday cakes, office packages and bulk orders as dated enquiries. Confirm the price and date with the customer before booking.
+
+Review and approve weekly cash plans before their first order. Loyalty points accrue after qualifying orders and reverse on refunds. Customers can opt in to birthday reminders in their account and remove the saved day and month later.
+
+Use **Growth → Coupon announcements** after Firebase and the notification job have passed staging tests. A customer must allow push on a device and separately opt into offers. Only an eligible active coupon is available for announcement. The shop can queue an announcement every 24 hours. The worker checks consent again before sending. An announcement reports queued devices. Check the worker log for delivery results.
+
 ## Local checks
 
 Run the PostgreSQL QA suite against a disposable database to exercise supplier receipt atomicity and idempotency, CSV rollback, staff access, storefront pause, cash reconciliation, and delivery contribution.
 
 ```sh
-scripts/qa/db-docker.sh
+scripts/qa/db-docker.sh --verify-api
 ```

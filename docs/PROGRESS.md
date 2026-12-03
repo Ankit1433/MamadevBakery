@@ -46,3 +46,18 @@ Loyalty and referral rewards accrue as points. Checkout does not redeem those po
 - Flutter Web built locally and passed the initial bundle budget. The unprivileged Nginx prebuilt image passed its local smoke test.
 - Android release APK and AAB commands reached Gradle. Both stopped because the installed NDK lacks `source.properties`. This Cloud proxy also denied the required Flutter Maven host. Affordable Android hardware and native camera or push delivery remain unverified. iOS release needs macOS, Xcode and signing.
 - Hosted Razorpay test transactions and refunds, real FCM delivery, public hosting, OCI and remote CI execution still need their designated staging or operating environments. No live credentials or public deployment were used. [Launch checklist](LAUNCH_CHECKLIST.md)
+
+## 1.1.0 integration
+
+The `work` branch included two README and screenshot commits after the Phase 2 handoff. The release preserves those changes, the Flutter/Supabase boundary, and the 14 original database migration files. Workstreams were developed in isolated Git worktrees and integrated using seven additive migrations.
+
+| Workstream | Integrated changes |
+| --- | --- |
+| Customer | Web password recovery, account privacy and deletion, repeat purchase fallback, history-based recommendations, and a tablet text-scaling check. |
+| Growth | Optional birthday reminders, dated cake and festival hamper enquiries, and coupon and combo validation against known merchandise cost. |
+| Shop operations | Supplier purchase orders, atomic receipt of a matching invoice, batch-specific damaged/expired stock disposal, stock CSV, and net product revenue and margin after discounts. |
+| Delivery | Staff dispatch board, same-slot society batches, manual rider or booking references, timestamped proof of handoff, and a manual courier interface. |
+| Payments and notifications | Inventory expiry recovery when payment credentials are missing, independent promotional consent, eligible coupon announcements, and localized notification handling. |
+| Deployment and QA | Protected manual staging workflow, read-only staging smoke checks, real local PostgREST access tests, expanded browser acceptance, migration upgrade and recovery drill. |
+
+The operator confirmed the original hosted setup with 14 migrations and 12 sample products. The new 21-migration staging upgrade was verified locally with a pre-existing order and inventory. No migration or function deployment was made to the hosted project during this pass. Hosted staging workflows, provider dependencies and device checks are recorded in the [acceptance report](ACCEPTANCE.md).
