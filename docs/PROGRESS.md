@@ -71,3 +71,22 @@ Added one local operator command for backup capture, a checksummed restore gate,
 The cash acceptance runner passed connected pickup, cash on delivery, staff handoff and counter sales against disposable GoTrue, PostgREST and PostgreSQL. It checked order and address isolation, order retry, inventory deduction and cancellation restoration, then archived the fixture product. An unprivileged Nginx container and Caddy served the existing Web ZIP with local TLS, cache revalidation, and callback query redaction. Paused scheduler definitions passed repeated installation checks against local PostgreSQL Cron-shaped fixtures.
 
 The hosted API was blocked by the execution environment’s network policy and no Supabase management credentials were configured. Hosted backup, rollout, Auth, HTTPS, provider and device acceptance remain pending. The staging changes affect tooling and documentation. The signed 1.1.0 application artifacts are still current. [Operator runbook](STAGING_RUNBOOK.md)
+
+## 1.2.0 advanced staging release
+
+Six specialist workstreams used isolated Git worktrees. The lead integrated shared Flutter configuration, Supabase migration ordering and release engineering. The repository keeps the Flutter and Supabase architecture, the Android package identity, and the GitHub update mechanism.
+
+| Workstream | Integrated changes |
+| --- | --- |
+| Counter | Device-scoped held and provisional offline drafts, idempotent sync with expected-price and stock checks, full returns and credit notes, thermal PDFs and barcode labels. |
+| Accounting and inventory | Partial purchase receipts, supplier and Udhar ledgers, expenses, independently approved physical counts, receipt-cost stock valuation, and validated CSV/XLSX preview. |
+| Growth | Eligible cash loyalty redemption with expiry and refund reversal, campaign coupons, opt-in membership and feedback, share links and QR codes. |
+| Analytics | Sales and targets, stock, margin, customer and delivery reporting, sales-history estimates, replenishment suggestions, and export. |
+| Experience | Persistent appearance preference, accessible storefront actions, and responsive staff and checkout layouts. |
+| Security and release | Exact 21-version baseline check, upgrade with populated fixtures, stock race regression, storage policy and upload validation coverage, and signature verification across Android versions. |
+
+The 21-to-30 upgrade was exercised with pre-existing orders, catalogue, inventory and identities. Five independent database contention scenarios covered pickup versus counter, combos, coupons, society slots, and pickup versus offline sync. The API authorization and database recovery drills passed locally. Ten Edge Function tests used provider mocks.
+
+The staging project remains at the operator-reported baseline until an authorized rollout. Advanced connected workflows use feature controls. Direct printer protocols, partial and exchange returns, unit conversion, store credit, shared society baskets, cart reminders, and physical device acceptance remain open. [Feature acceptance](ACCEPTANCE.md) · [Operator actions](LAUNCH_CHECKLIST.md)
+
+Flutter analysis and all 48 unit and widget tests passed. Headless Chromium passed pickup, COD and staff fulfilment. The thermal PDF regression verified both roll sizes, and XLSX regressions covered leading zeros and rejection of formulas, macros and external links.

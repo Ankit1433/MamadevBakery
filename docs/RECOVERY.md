@@ -43,4 +43,6 @@ This command creates a test order, backs up a disposable PostgreSQL 17 database,
 scripts/qa/db-docker.sh --verify-restore
 ```
 
+Run `scripts/qa/db-docker.sh --verify-api --verify-restore --verify-upgrade` for an advanced release. It verifies the exact first 21 migration files, populates a disposable database and confirms order, identity and stock preservation through the incremental migrations. Keep the operator backup gate before altering the hosted schema. Roll back the client by publishing a corrected build with a higher Android build number. Leave database restoration to the reviewed recovery procedure after checking which newer orders and stock changes need reconciliation.
+
 The drill validates the database mechanics with Supabase component stubs. It can run without production credentials. A staging restore with actual Auth, Storage and Realtime verifies the service configuration. [QA guide](QA.md)

@@ -12,7 +12,7 @@ Open the staff console at `/#/admin` on Web or from the app’s account screen. 
 
 Use **Overview** to review low, expiring and expired stock. Set the expiry alert window in **Store settings** and edit a product’s low-stock threshold in **Products**. Remove expired or damaged items from sale and record the stock adjustment. Checkout excludes expired batches and uses expiry order when deducting available inventory. Receiving records the actual purchase cost on the invoice. Sales margin uses the product cost recorded at sale time. Update the product’s cost when it changes.
 
-Use **Purchases → New purchase order** to record expected items before an invoice arrives. Open the pending purchase order and choose **Receive order** after matching its quantities to the invoice. Enter the invoice details and each line’s expiry date. The receipt updates the purchase, stock and movement history together. One matching invoice receives the order in full. For a partial shipment, use direct invoice receiving and cancel or replace the pending plan so the received quantities are recorded once.
+Use **Purchases → New purchase order** to record expected items before an invoice arrives. Open the pending order and check its outstanding quantities. Receive each shipment against that purchase order with its own invoice number and enter the expiry date for each batch. The server records stock and receipt history together. Review what remains before receiving the next shipment.
 
 Use **Inventory → Stock batches → Discard stock** and select the exact batch and quantity for damaged or expired items. Include the reason. **Export stock CSV** saves the batch snapshot. In **Reports**, product revenue includes the product’s share of an order discount, and gross profit subtracts the cost saved on the order lines. Delivery contribution is reported separately.
 
@@ -68,6 +68,18 @@ Use **Growth** to configure coupons and component recipes. Checkout checks price
 Review and approve weekly cash plans before their first order. Loyalty points accrue after qualifying orders and reverse on refunds. Customers can opt in to birthday reminders in their account and remove the saved day and month later.
 
 Use **Growth → Coupon announcements** after Firebase and the notification job have passed staging tests. A customer must allow push on a device and separately opt into offers. Only an eligible active coupon is available for announcement. The shop can queue an announcement every 24 hours. The worker checks consent again before sending. An announcement reports queued devices. Check the worker log for delivery results.
+
+## Advanced counter and accounting
+
+On an approved Android till, enable the advanced counter feature after applying the staging upgrade. While connected, open **Counter billing** to cache the catalogue for that signed-in cashier. Use **Hold** for a basket you may resume later. A provisional bill has a local transaction ID. After reconnecting, synchronize it and wait for the server-confirmed order before treating its receipt as final. A price or stock conflict stays visible. Resolve it with staff before confirming another sale for that basket.
+
+For a completed paid counter sale, use **Orders** to save a thermal PDF, print through an installed Android print service, or issue a full return and credit note. Check the original bill and stock before returning an order. Select the correct 58 or 80 mm media size in the printer settings. Keep using the existing PDF download if your printer has its own app.
+
+In **Accounting**, review supplier invoices and register payments, approve a customer’s Udhar limit, post repayments, and record operating expenses. Correct entries through the ledger’s reversal mechanisms so the original history remains visible. **Inventory → Stock batches** supports physical counts. A different staff account reviews the count before it updates stock. [Deployment and rollback](DEPLOYMENT.md)
+
+In **Analytics**, enable reporting for authorized staff and choose the date range and period. Compare sales and expenses against the order and cash records before closing. Purchase suggestions and projected demand use recorded history and are separate from booked sales. Export CSV or PDF when you need a copy. The figures are management reports and estimates.
+
+After applying the upgrade, configure memberships, feedback, campaigns and points redemption in **Growth** as needed. Points redemption applies to eligible cash checkouts. Staff should explain store policy and show the customer their final quote before taking payment. Festival offers can be shared once the approved HTTPS storefront is available.
 
 ## Local checks
 

@@ -20,3 +20,11 @@ The original migration checksums and a disposable populated PostgreSQL upgrade c
 The GitHub Android updater resolves newer builds for the expected package to an immutable commit in the bakery artifact repository. Verify the package ID, version code, supported architecture, and existing signing certificate before publishing its feed. Compare the downloaded APK with the release checksum. Android enforces signature continuity on installation. [Release procedure](DEPLOYMENT.md#github-apk-updates-for-android-staging)
 
 Publish the storefront over HTTPS. The Web container is read-only with an unprivileged service user and only its reverse proxy needs a public listener. Store signing keys, backup connections and service secrets outside the application build. Review staff access and server logs on the operator's schedule. [Deployment](DEPLOYMENT.md)
+
+## Advanced counter, spreadsheets and loyalty
+
+Offline counter receipts stay provisional. A durable client transaction ID is bound to the submitting clerk and the cart. The server rechecks expected unit prices and uses inventory locks shared by online checkout and the counter. Parallel PostgreSQL sessions verified one winner for the last unit. A full counter return uses the existing refund path and records a single credit note.
+
+The catalogue workbook parser has compressed and expanded size limits. The upload preview checks workbook structure and rejects formulas, external relationships and embedded macros. Barcode cells must contain text so their numeric-looking values retain leading zeros. The database validates proposed rows before accepting an import. Flutter tests cover these spreadsheet entry points.
+
+Loyalty redemption is limited to qualifying cash checkouts. PostgreSQL locks the account ledger, calculates the paise credit under the configured margin rules, and handles expiry and reversal. Tests use the DB role grants and order transaction boundaries rather than trusting UI limits. [Feature acceptance](ACCEPTANCE.md#advanced-staging-release-120)

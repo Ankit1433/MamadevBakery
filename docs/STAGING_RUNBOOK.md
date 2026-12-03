@@ -1,6 +1,8 @@
 # Mamadev Bakery hosted staging acceptance
 
-Use the existing Supabase project `xioavpiakcvwxumpwvoe`. The rollout accepts the original migration history through all 21 v1.1.0 versions. It checks the exact target and committed migrations, preserves data and disables seed application. Real provider tests use staging credentials and disposable test accounts. [Versioned builds](https://github.com/Ankit1433/MamadevBakery/tree/release-1.1.0-assets)
+Use the existing Supabase project `xioavpiakcvwxumpwvoe`. The latest reported hosted baseline has 21 migrations and three Edge Functions. The 1.2.0 rollout adds nine migrations and supports pending versions in the CLI history. It checks the exact target and committed migrations, preserves data and disables seed application. Real provider tests use staging credentials and disposable test accounts. [Versioned builds](https://github.com/Ankit1433/MamadevBakery/tree/release-1.2.0-assets)
+
+The rollout runs only during an approved staging window. Open the existing app for a read-only check beforehand. Keep advanced settings off until the database upgrade and acceptance checks are complete.
 
 ## 1. Authorize and run the staging rollout
 
@@ -15,7 +17,7 @@ export SUPABASE_PUBLISHABLE_KEY='<staging publishable key>'
 deploy/staging_rollout.sh release "../mamadev-staging-backup-$(date +%Y%m%d-%H%M%S)"
 ```
 
-Use `deploy/staging_rollout.sh plan` for a read-only preflight. If a partial rollout fails, fix the specific error, then use `deploy/staging_rollout.sh apply <verified-backup-directory>` to continue with the existing verified archive. Record the successful 21-migration count and the three active Edge functions. The workflow uses local credentials for deployment. GitHub hosts the code, public artifacts and automated checks.
+Use `deploy/staging_rollout.sh plan` for a read-only preflight. If a partial rollout fails, fix the specific error, then use `deploy/staging_rollout.sh apply <verified-backup-directory>` to continue with the existing verified archive. Record the successful 30-migration count and the three active Edge functions. The workflow uses local credentials for deployment. GitHub hosts the code, public artifacts and automated checks.
 
 If the local Supabase CLI also needs the database password, use a private shell prompt before the rollout and clear the variable afterward.
 
@@ -38,7 +40,7 @@ export SUPABASE_PROJECT_REF=xioavpiakcvwxumpwvoe
 python3 deploy/staging_acceptance.py --prepare --execute
 ```
 
-The runner checks customer address and order isolation, staff-only operations, server prices and delivery fees, pickup, COD, proof of delivery, counter billing, order retry and inventory deductions and restoration. In the signed APK, verify sign-in, order tracking and the counter workflow on an Android phone. Test scanning and receipt printing with the shop’s actual equipment. [APK download](https://raw.githubusercontent.com/Ankit1433/MamadevBakery/release-1.1.0-assets/Mamadev-Bakery-1.1.0-staging-arm64.apk)
+The runner checks customer address and order isolation, staff-only operations, server prices and delivery fees, pickup, COD, proof of delivery, counter billing, order retry and inventory deductions and restoration. In the signed APK, verify sign-in, order tracking and the counter workflow on an Android phone. Test scanning and receipt printing with the shop’s actual equipment. [APK download](https://raw.githubusercontent.com/Ankit1433/MamadevBakery/release-1.2.0-assets/Mamadev-Bakery-1.2.0-staging-arm64.apk)
 
 ## 3. Enable Web and staged integrations when you are ready
 

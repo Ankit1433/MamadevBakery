@@ -33,6 +33,11 @@
 
 ## Shop and builds
 
+- [ ] Confirm the existing staging project reports the expected 21-to-30 upgrade, then enable one advanced feature at a time during staff acceptance.
+- [ ] On an affordable ARM64 phone, install over v1.1.1 using the GitHub update prompt. Verify the existing login and app data survive. Try TalkBack and large text.
+- [ ] Test a held and a provisional counter draft through airplane mode, process restart and reconnect. Check a competing purchase for one remaining item, a full counter return, a credit note and daily cash close.
+- [ ] Check 58 mm and 80 mm print output on the shop’s actual Android Print Service over each printer connection used. Scan a generated barcode and compare it with the catalogue.
+- [ ] Reconcile one closing day against paper receipts, supplier invoices, expenses, inventory counts and Udhar balances. Check report grouping and round-tripping spreadsheet exports on the shop computer.
 - [ ] Verify scanner fallback, checkout while the shop is closed, partial failures in receiving and import, retail receipts, cash collection and an IST daily close on staging.
 - [ ] Test customer password recovery and deletion with expendable accounts. Verify order and inventory history, privacy redaction and staff access from separate accounts.
 - [ ] Test a supplier purchase order, exact-batch disposal, a society delivery batch, proof of handoff and delivery contribution with staging data.

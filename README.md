@@ -11,9 +11,9 @@ Mamadev Bakery is a Flutter storefront and staff dashboard for a family bakery a
 
 **Stack** · Flutter, Dart, Riverpod, GoRouter, Supabase, PostgreSQL, and Supabase Edge Functions.
 
-**Project status** · The local demo runs with sample data. The existing Supabase staging project has the first 14 migrations and its sample catalogue. Apply the incremental migrations before testing the current connected build. [Implementation tracker](docs/PROGRESS.md)
+**Project status** · The local demo runs with sample data. The operator confirmed 21 migrations and three Edge Functions on the existing Supabase staging project. The v1.2.0 upgrade from 21 to 30 migrations passed on a disposable database. Apply it during an authorized staging window to test the advanced connected features. [Implementation tracker](docs/PROGRESS.md)
 
-The staging downloads include the incremental Supabase SQL and the connected application builds. Use the versioned checksums to verify the downloads. [1.1.0 staging artifacts](https://github.com/Ankit1433/MamadevBakery/tree/release-1.1.0-assets)
+The staging downloads include the incremental Supabase SQL and the connected application builds. Use the versioned checksums to verify the downloads. [1.2.0 staging artifacts](https://github.com/Ankit1433/MamadevBakery/tree/release-1.2.0-assets)
 
 ## Storefront screenshots
 
@@ -74,6 +74,9 @@ Register a test account in the app, open the confirmation email in the local mai
 
 ## Current release
 
+- Under the advanced counter flag, staff can hold sales, save provisional offline drafts, resolve stock conflicts online, issue full credit notes, and generate thermal receipts and barcode labels.
+- Connected staff can receive purchases in parts, manage supplier and Udhar ledgers, record expenses and physical stock counts, preview catalogue import, and open reports that label demand estimates.
+- Eligible cash orders can redeem loyalty points after the shop enables the feature. Staff can manage opt-in membership, feedback and coupon-backed campaigns. Customers can choose a light, dark or system appearance.
 - Customers can request Web password recovery, review privacy settings, remove eligible accounts, and see in-stock suggestions based on their own completed paid purchases.
 - Staff can create supplier purchase orders, receive their matching invoice, record exact-batch stock disposal, export inventory, and view net product revenue and gross margin.
 - The connected dispatch board groups society orders by slot, records rider assignment, and records how delivery was handed off.
@@ -85,7 +88,7 @@ Register a test account in the app, open the confirmation email in the local mai
 flutter pub get --enforce-lockfile
 flutter analyze
 flutter test
-scripts/qa/db-docker.sh --verify-api --verify-restore
+scripts/qa/db-docker.sh --verify-api --verify-restore --verify-upgrade
 REQUIRE_CONNECTED_BACKEND=false dart deploy/build_web.dart
 scripts/qa/web-budget.sh
 ```
@@ -109,3 +112,5 @@ Local demo mode retains the sample catalogue, cash checkout and counter workflow
 - [Staging operator runbook](docs/STAGING_RUNBOOK.md) covers the existing hosted project, backup, deployment and cash acceptance.
 - [Shop operations](docs/OPERATIONS.md) covers daily work.
 - [Production launch checklist](docs/LAUNCH_CHECKLIST.md) lists approvals, credentials and release checks.
+- [Security audit](docs/SECURITY.md) records authorization, storage and release checks.
+- [Recovery guide](docs/RECOVERY.md) covers restore verification and rollout recovery.

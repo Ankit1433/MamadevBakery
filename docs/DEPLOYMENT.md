@@ -45,7 +45,7 @@ Export `SUPABASE_PROJECT_REF` and the staging `SUPABASE_PUBLISHABLE_KEY` for the
 
 For Mamadev Bakery’s existing staging project, use the consolidated local rollout. It verifies a restored backup before applying, confirms the deployment and keeps credentials on the operator machine or in Supabase. [Staging operator runbook](STAGING_RUNBOOK.md)
 
-If using the Supabase SQL Editor instead of the CLI, download `MamadevBakery-Staging-Upgrade-1.1.0.sql` from the release assets. Take a recoverable backup, open the verified staging project and run the entire file in a new query. The file checks the exact baseline migration history, applies the seven migrations in a transaction, and records them in the CLI migration history. Verify the result shows 21 migrations. Deploy the Edge Functions separately using the CLI or the staging workflow.
+If using the Supabase SQL Editor instead of the CLI, download `MamadevBakery-Staging-Upgrade-1.2.0.sql` from the release assets. Take a recoverable backup, open the verified staging project and run the entire file in a new query. The file checks the exact baseline migration history, applies the nine additive migrations in a transaction, and records them in the CLI migration history. The prerequisite is the complete 21-migration baseline. Verify the result shows 30 migrations. The SQL updates only the database. Review deployed Edge Function versions separately using the CLI or the staging workflow. The v1.2.0 application changes retain the three existing functions.
 
 ### Auth and staff setup
 
