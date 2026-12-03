@@ -17,6 +17,7 @@ import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../delivery/delivery_gateway.dart';
 
 part 'dashboard.dart';
 part 'catalogue.dart';
@@ -29,6 +30,7 @@ part 'cash_drawer.dart';
 part 'shop_settings.dart';
 part 'receipts.dart';
 part 'delivery_reports.dart';
+part 'delivery_operations.dart';
 
 enum _Section {
   dashboard('Overview', Icons.dashboard_outlined),
@@ -230,7 +232,9 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                   copy: copy,
                                   inventory: true,
                                 ),
-                                _Section.delivery => _Zones(copy: copy),
+                                _Section.delivery => _DeliveryOperations(
+                                  copy: copy,
+                                ),
                                 _Section.counter => _Counter(copy: copy),
                                 _Section.purchases => _ShopPurchases(
                                   copy: copy,
