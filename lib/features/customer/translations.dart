@@ -7,6 +7,7 @@ const customerTranslations = <String, (String, String)>{
   'Cart · {count}': ('કાર્ટ · {count}', 'कार्ट · {count}'),
   'Orders': ('ઓર્ડર', 'ऑर्डर'),
   'Profile': ('પ્રોફાઇલ', 'प्रोफ़ाइल'),
+  'Recommended for you': ('તમારા માટે ભલામણો', 'आपके लिए सुझाव'),
   'Forgot password?': ('પાસવર્ડ ભૂલી ગયા?', 'पासवर्ड भूल गए?'),
   'Reset your password': (
     'તમારો પાસવર્ડ ફરી સેટ કરો',

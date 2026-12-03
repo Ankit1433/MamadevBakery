@@ -6,6 +6,7 @@ import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../growth/growth.dart';
 import 'cart_state.dart';
 import 'shell.dart';
 import 'localization.dart';
@@ -24,7 +25,13 @@ class HomeScreen extends ConsumerWidget {
     final isMobile = MediaQuery.sizeOf(context).width < customerDesktop;
     final name = ref.watch(storeNameProvider);
     final location = ref.watch(storeAddressProvider);
-    final previousOrders = ref.watch(ordersProvider).valueOrNull ?? [];
+    final demo = ref.watch(repositoryProvider).isDemo;
+    final previousOrders = demo
+        ? ref.watch(ordersProvider).valueOrNull ?? []
+        : const <BakeryOrder>[];
+    final suggestions = demo
+        ? null
+        : ref.watch(growthPurchaseSuggestionsProvider).valueOrNull;
     return CustomerPage(
       children: [
         if (isMobile) ...[
@@ -93,10 +100,21 @@ class HomeScreen extends ConsumerWidget {
                     order.status != OrderStatus.refunded)
                   for (final line in order.lines) line.productId,
             };
-            final purchased = items
-                .where((product) => purchasedIds.contains(product.id))
+            final availableById = {
+              for (final product in items)
+                if (product.stock > 0) product.id: product,
+            };
+            final purchased = (suggestions?.frequentIds ?? purchasedIds)
+                .map((id) => availableById[id])
+                .whereType<Product>()
                 .take(4)
                 .toList();
+            final personalized =
+                (suggestions?.recommendedIds ?? const <String>[])
+                    .map((id) => availableById[id])
+                    .whereType<Product>()
+                    .take(4)
+                    .toList();
             final categoryList = categories.valueOrNull ?? [];
             final combos = _themedProducts(items, categoryList, [
               'combo',
@@ -114,6 +132,7 @@ class HomeScreen extends ConsumerWidget {
               ...offers.take(4).map((product) => product.id),
               ...combos.map((product) => product.id),
               ...birthday.map((product) => product.id),
+              ...personalized.map((product) => product.id),
             };
             final recommended = items
                 .where(
@@ -157,6 +176,7 @@ class HomeScreen extends ConsumerWidget {
                   (cx(context, 'Today’s offers'), offers.take(4).toList()),
                   (cx(context, 'Family snack combos'), combos),
                   (cx(context, 'Birthday essentials'), birthday),
+                  (cx(context, 'Recommended for you'), personalized),
                   (cx(context, 'More to try'), recommended),
                 ])
                   if (selection.$2.isNotEmpty) ...[
