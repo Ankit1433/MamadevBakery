@@ -132,7 +132,9 @@ class GrowthRetentionCustomerPanel extends ConsumerWidget {
                     if (membership.isNotEmpty)
                       ListTile(
                         title: Text(growthText(membership, 'title')),
-                        subtitle: Text(growthText(membership, 'details')),
+                        subtitle: Text(
+                          _programDetails(context, membership, flags),
+                        ),
                         trailing: TextButton(
                           onPressed: () => _membership(context, ref, null),
                           child: Text(_retentionCopy(context, 'leave')),
@@ -143,7 +145,9 @@ class GrowthRetentionCustomerPanel extends ConsumerWidget {
                         if (item['id'] != membership['id'])
                           ListTile(
                             title: Text(growthText(item, 'title')),
-                            subtitle: Text(growthText(item, 'details')),
+                            subtitle: Text(
+                              _programDetails(context, item, flags),
+                            ),
                             trailing: TextButton(
                               onPressed: () => _membership(
                                 context,
@@ -406,7 +410,7 @@ class GrowthRetentionStaffPanel extends ConsumerWidget {
                     ListTile(
                       title: Text(growthText(row, 'title')),
                       subtitle: Text(
-                        '${growthInt(row, 'member_count')} · ${growthText(row, 'details')}',
+                        '${growthInt(row, 'member_count')} · ${_programDetails(context, row, flags)}',
                       ),
                       trailing: const Icon(Icons.edit_outlined),
                       onTap: () => _program(context, ref, row),
@@ -471,15 +475,26 @@ class GrowthRetentionStaffPanel extends ConsumerWidget {
         row: row,
         fields: const [('title', 'name', 80), ('details', 'benefits', 400)],
         includeActive: true,
+        includeDiscount: flags.supports('growth_membership_discounts'),
       ),
     );
     if (params != null && context.mounted) {
-      await _write(context, ref, 'save_growth_membership', {
-        'p_id': row['id'],
-        'p_title': params['title'],
-        'p_details': params['details'],
-        'p_active': params['active'],
-      });
+      final supportsDiscount = flags.supports('growth_membership_discounts');
+      await _write(
+        context,
+        ref,
+        supportsDiscount
+            ? 'save_growth_membership_benefits'
+            : 'save_growth_membership',
+        {
+          'p_id': row['id'],
+          'p_title': params['title'],
+          'p_details': params['details'],
+          if (supportsDiscount)
+            'p_discount_percent': params['discount_percent'],
+          'p_active': params['active'],
+        },
+      );
     }
   }
 
@@ -583,6 +598,7 @@ class _RetentionStaffForm extends StatefulWidget {
     required this.row,
     required this.fields,
     this.includeActive = false,
+    this.includeDiscount = false,
     this.coupons,
   });
 
@@ -590,6 +606,7 @@ class _RetentionStaffForm extends StatefulWidget {
   final Map<String, dynamic> row;
   final List<(String key, String label, int limit)> fields;
   final bool includeActive;
+  final bool includeDiscount;
   final List<String>? coupons;
 
   @override
@@ -603,6 +620,7 @@ class _RetentionStaffFormState extends State<_RetentionStaffForm> {
       key: TextEditingController(text: growthText(widget.row, key)),
   };
   late bool _active = widget.row['active'] == true;
+  late int _discount = growthInt(widget.row, 'discount_percent').clamp(0, 10);
   late String? _coupon =
       widget.coupons?.contains(widget.row['coupon_code']) == true
       ? widget.row['coupon_code'] as String
@@ -698,6 +716,23 @@ class _RetentionStaffFormState extends State<_RetentionStaffForm> {
                   onTap: () => _date(false),
                 ),
               ],
+              if (widget.includeDiscount) ...[
+                DropdownButtonFormField<int>(
+                  initialValue: _discount,
+                  decoration: InputDecoration(
+                    labelText: _retentionCopy(context, 'discount-percent'),
+                  ),
+                  items: [
+                    for (var percent = 0; percent <= 10; percent++)
+                      DropdownMenuItem(
+                        value: percent,
+                        child: Text('$percent%'),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => _discount = value ?? 0),
+                ),
+                Text(_retentionCopy(context, 'discount-policy')),
+              ],
               if (widget.includeActive)
                 SwitchListTile(
                   value: _active,
@@ -728,6 +763,7 @@ class _RetentionStaffFormState extends State<_RetentionStaffForm> {
             for (final entry in _values.entries)
               entry.key: entry.value.text.trim(),
             if (widget.includeActive) 'active': _active,
+            if (widget.includeDiscount) 'discount_percent': _discount,
             if (widget.coupons != null) ...{
               'coupon_code': _coupon,
               'starts_at': growthIndiaInstant(_starts, 0, 0).toIso8601String(),
@@ -741,6 +777,21 @@ class _RetentionStaffFormState extends State<_RetentionStaffForm> {
   );
 }
 
+String _programDetails(
+  BuildContext context,
+  Map<String, dynamic> row,
+  GrowthFlags flags,
+) {
+  final details = growthText(row, 'details');
+  final percent = growthInt(row, 'discount_percent');
+  if (percent == 0 || !flags['growth_membership_discounts']) return details;
+  return [
+    details,
+    _retentionCopy(context, 'discount-percent'),
+    '$percent%',
+  ].join(' · ');
+}
+
 String _retentionCopy(BuildContext context, String key) {
   final copy = _strings[key] ?? (key, key, key);
   return customerLocalized(
@@ -752,6 +803,16 @@ String _retentionCopy(BuildContext context, String key) {
 }
 
 const _strings = {
+  'discount-percent': (
+    'Up to this discount',
+    'આટલું ડિસ્કાઉન્ટ',
+    'इतनी छूट तक',
+  ),
+  'discount-policy': (
+    'Applies at checkout within the available margin unless a coupon or points are used.',
+    'કૂપન અથવા પોઇન્ટ ન વાપર્યાં હોય તો ઉપલબ્ધ માર્જિનમાં ચેકઆઉટ વખતે લાગુ પડે છે.',
+    'कूपन या अंक इस्तेमाल न होने पर उपलब्ध मार्जिन के भीतर चेकआउट पर लागू होता है।',
+  ),
   'reload': (
     'Reload bakery programmes',
     'બેકરી કાર્યક્રમો ફરી લોડ કરો',

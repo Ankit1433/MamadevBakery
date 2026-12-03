@@ -361,7 +361,11 @@ class _NotificationInbox extends ConsumerWidget {
             .catchError((Object _) {}),
       );
     }
-    if (orderId != null) context.push(BakeryRoutes.order(orderId));
+    if (orderId != null) {
+      context.push(BakeryRoutes.order(orderId));
+    } else if (notice.kind == 'cart') {
+      context.go(BakeryRoutes.cart);
+    }
   }
 
   String _title(BuildContext context, BakeryNotification notice) =>
@@ -371,6 +375,12 @@ class _NotificationInbox extends ConsumerWidget {
           english: 'Bakery offer',
           gujarati: 'બેકરીની ઑફર',
           hindi: 'बेकरी का ऑफ़र',
+        ),
+        'cart' => customerLocalized(
+          context,
+          english: 'Cart reminder',
+          gujarati: 'ટોપલીની યાદ',
+          hindi: 'टोकरी की याद',
         ),
         'birthday' => customerLocalized(
           context,
@@ -386,6 +396,15 @@ class _NotificationInbox extends ConsumerWidget {
       context,
     ).formatShortDate(notice.createdAt.toLocal());
     final code = notice.offerCode;
+    if (notice.kind == 'cart') {
+      final text = customerLocalized(
+        context,
+        english: 'Your bakery cart may still have items.',
+        gujarati: 'તમારી બેકરીની ટોપલીમાં હજી વસ્તુઓ હોઈ શકે છે.',
+        hindi: 'आपकी बेकरी की टोकरी में सामान अब भी हो सकता है।',
+      );
+      return '$text\n$day';
+    }
     if (notice.kind == 'birthday') {
       final text = customerLocalized(
         context,

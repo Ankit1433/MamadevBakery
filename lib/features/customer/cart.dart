@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../growth/cart_reminders.dart';
+import '../growth/group_baskets.dart' deferred as groups;
+import '../growth/growth_data.dart';
 import 'cart_state.dart';
 import 'catalogue.dart';
 import 'localization.dart';
@@ -44,6 +47,8 @@ class CartScreen extends ConsumerWidget {
                   retry: () => ref.invalidate(productsProvider),
                 ),
               ),
+        _DeferredGroupBaskets(cart: cart),
+        const GrowthCartReminderSettings(),
       ],
     );
   }
@@ -316,4 +321,28 @@ class SummaryLine extends StatelessWidget {
       ),
     ],
   );
+}
+
+class _DeferredGroupBaskets extends ConsumerWidget {
+  const _DeferredGroupBaskets({required this.cart});
+  final Map<String, int> cart;
+  static Future<void>? _loading;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final flags = ref.watch(growthFlagsProvider).valueOrNull;
+    final user = ref.watch(userProvider).valueOrNull;
+    if (flags?.supports('growth_group_baskets') != true ||
+        user == null ||
+        user.isAdmin) {
+      return const SizedBox.shrink();
+    }
+    return FutureBuilder(
+      future: _loading ??= groups.loadLibrary(),
+      builder: (context, snapshot) =>
+          snapshot.connectionState == ConnectionState.done && !snapshot.hasError
+          ? groups.SocietyGroupBaskets(cart: cart)
+          : const SizedBox.shrink(),
+    );
+  }
 }

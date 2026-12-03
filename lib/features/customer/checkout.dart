@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
-import '../growth/growth.dart';
+import '../growth/growth_data.dart';
 import '../payments/payment_actions.dart';
 import 'addresses.dart';
 import 'cart.dart';
@@ -208,7 +208,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final canRedeem =
         growth?.loyaltyRedemption == true &&
         user != null &&
-        _paymentMethod == PaymentMethod.cash;
+        (_paymentMethod == PaymentMethod.cash ||
+            (online && growth?.onlineLoyaltyRedemption == true));
     final rewards = canRedeem ? ref.watch(growthCustomerDataProvider) : null;
     final availablePoints =
         (rewards?.valueOrNull?['loyalty_points'] as num?)?.toInt() ?? 0;
@@ -431,7 +432,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                 ? null
                                 : (_) => setState(() {
                                     _paymentMethod = method;
-                                    if (method != PaymentMethod.cash) {
+                                    if (method != PaymentMethod.cash &&
+                                        growth?.onlineLoyaltyRedemption !=
+                                            true) {
                                       _clearPoints();
                                     }
                                     _placementError = null;

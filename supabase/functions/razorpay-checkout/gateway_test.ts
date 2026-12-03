@@ -91,6 +91,10 @@ Deno.test("authenticated preparation uses server paise and returns only a scoped
         return json({ id: customer, email: "private@example.invalid" });
       case "/rest/v1/rpc/reserve_razorpay_order":
         assert(auth === `Bearer ${accessToken}`);
+        assert(
+          (body(init).p_request as Record<string, unknown>).loyalty_points ===
+            5,
+        );
         return json({ order_id: storeOrder });
       case "/rest/v1/rpc/claim_razorpay_order":
         assert(auth === "Bearer fake-service-token");
@@ -128,7 +132,9 @@ Deno.test("authenticated preparation uses server paise and returns only a scoped
     (name) => environment[name],
     transport,
   )(
-    req("prepare", { checkout: { amount: 1, payment: "upi" } }),
+    req("prepare", {
+      checkout: { amount: 1, payment: "upi", loyalty_points: 5 },
+    }),
   );
   assert(response.status === 200 && called === 6);
   const result = await response.json();

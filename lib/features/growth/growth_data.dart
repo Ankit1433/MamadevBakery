@@ -12,12 +12,17 @@ const growthFlagLabels = {
   'society_delivery': 'Society delivery',
   'loyalty': 'Loyalty points',
   'loyalty_redemption': 'Redeem loyalty points',
+  'loyalty_online_redemption': 'Redeem points on online payments',
+  'growth_group_baskets': 'Society group baskets',
+  'growth_cart_reminders': 'Cart reminders',
+  'growth_referral_checks': 'Additional referral checks',
   'referrals': 'Customer referrals',
   'recurring_orders': 'Weekly orders',
   'bulk_orders': 'Special-order requests',
   'personalized_catalogue': 'Personalized recommendations',
   'birthday_reminders': 'Birthday reminders',
   'growth_memberships': 'Membership programmes',
+  'growth_membership_discounts': 'Membership discounts at checkout',
   'growth_feedback': 'Customer feedback',
   'growth_campaigns': 'Festival campaigns',
 };
@@ -43,6 +48,8 @@ class GrowthFlags {
   bool get societyDelivery => this['society_delivery'];
   bool get loyalty => this['loyalty'];
   bool get loyaltyRedemption => this['loyalty_redemption'] && loyalty;
+  bool get onlineLoyaltyRedemption =>
+      this['loyalty_online_redemption'] && loyaltyRedemption;
   bool get referrals => this['referrals'];
   bool get recurringOrders => this['recurring_orders'];
   bool get bulkOrders => this['bulk_orders'];
