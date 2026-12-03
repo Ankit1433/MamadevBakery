@@ -43,7 +43,13 @@ scripts/qa/db-docker.sh --verify-api --verify-restore --verify-upgrade
 
 The REST check verifies explicit grants without automatic table access, guest catalogue reads, private product costs, owner-only profile and address access, address upsert, server-priced delivery, idempotent placement, and isolated staff actions. It also checks that the buyer sees a staff cancellation and the product's stock is restored.
 
-The upgrade check confirms the original 21 migration files match the v1.1.1 checksums. It creates legacy accounts, stock, orders and payments on a populated copy, then applies the remaining migrations without rerunning the seed. It compares the original records, validates the recorded migration order, checks staff and customer isolation, and retries an order with the original checkout payload. The regular clean-install tests run in a separate database. Both databases are disposable PostgreSQL instances with component stubs.
+The upgrade check compares the exact 21- and 30-migration manifests to the repository, then rehearses each path in an independent populated database. The 21-version case verifies historical accounts, stock, orders, payments, and legacy checkout retries. The 30-version case adds an offline sale, its credit note, and an Udhar balance, then retries those operations against the upgraded schema. The remaining migrations run without rerunning the seed, and fresh-install regressions use a separate database.
+
+Pass a release archive directory to test the standalone SQL files. The runner applies the appropriate file to each fixture, rejects an incorrect baseline and replay, and verifies the final migration history.
+
+```sh
+scripts/qa/db-docker.sh --verify-upgrade-sql /path/to/release
+```
 
 For a disposable, already migrated and seeded local Supabase database, run with an administrative database connection. The script inserts isolated fixture accounts and inventory, then removes them on exit.
 

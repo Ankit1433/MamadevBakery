@@ -10,13 +10,23 @@ network="bakery-db-qa-$$"
 verify_restore=false
 verify_api=false
 verify_upgrade=false
-for option in "$@"; do
-  case "$option" in
+upgrade_sql_dir=
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     --verify-restore) verify_restore=true ;;
     --verify-api) verify_api=true ;;
     --verify-upgrade) verify_upgrade=true ;;
-    *) printf 'Usage: %s [--verify-restore] [--verify-api] [--verify-upgrade]\n' "$0" >&2; exit 64 ;;
+    --verify-upgrade-sql)
+      if [[ $# -lt 2 || ! -d "$2" ]]; then
+        printf 'Pass a directory of standalone release SQL after --verify-upgrade-sql.\n' >&2
+        exit 64
+      fi
+      upgrade_sql_dir=$(cd "$2" && pwd)
+      verify_upgrade=true
+      shift ;;
+    *) printf 'Usage: %s [--verify-restore] [--verify-api] [--verify-upgrade] [--verify-upgrade-sql DIR]\n' "$0" >&2; exit 64 ;;
   esac
+  shift
 done
 
 cleanup() {
@@ -61,57 +71,19 @@ export BAKERY_PSQL="$work/psql"
 
 "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <"$root/scripts/qa/postgres-stubs.sql"
 if "$verify_upgrade"; then
-  # Clone only the local component stubs. Preserve an independent empty target
-  # for the subsequent clean-install, API, and recovery checks.
-  docker exec "$container" createdb -U postgres --template=postgres bakery_upgrade
-  (
-    cd "$root"
-    export BAKERY_QA_DATABASE=bakery_upgrade
-    sha256sum --check --quiet scripts/qa/baseline-7018197.sha256
-    mapfile -t baseline < <(awk '{print $2}' scripts/qa/baseline-7018197.sha256)
-    current=(supabase/migrations/*.sql)
-    if [[ "${#baseline[@]}" != 21 || "${current[*]:0:21}" != "${baseline[*]}" ]]; then
-      printf 'The migration list must begin with the original 21 staging migrations.\n' >&2
-      exit 1
-    fi
-
-    apply_migration() {
-      local migration=$1 file=${1##*/}
-      local version=${file%%_*} name=${file#*_}
-      name=${name%.sql}
-      if [[ ! "$version" =~ ^[0-9]{14}$ ]]; then
-        printf 'Unexpected migration filename: %s\n' "$file" >&2
-        return 1
-      fi
-      {
-        cat "$migration"
-        printf '\n%s\n' "insert into supabase_migrations.schema_migrations (version, name) values (:'version', :'name');"
-      } | "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 -v "version=$version" -v "name=$name" \
-        --single-transaction --file=-
-    }
-
-    "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <<'SQL'
-create schema supabase_migrations;
-create table supabase_migrations.schema_migrations (
-  version text primary key,
-  statements text[],
-  name text
-);
-SQL
-    for migration in "${baseline[@]}"; do apply_migration "$migration"; done
-    "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <supabase/seed.sql
-    "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <scripts/qa/upgrade-before.sql
-    for migration in "${current[@]:21}"; do apply_migration "$migration"; done
-    "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <scripts/qa/upgrade-after.sql
-    actual=$("$BAKERY_PSQL" -X -At -v ON_ERROR_STOP=1 \
-      -c 'select version from supabase_migrations.schema_migrations order by version')
-    expected=$(printf '%s\n' "${current[@]}" | sed -E 's@^supabase/migrations/([0-9]{14})_.*$@\1@')
-    if [[ "$actual" != "$expected" ]]; then
-      printf 'The recorded migration versions do not match the original baseline and incremental files.\n' >&2
-      exit 1
-    fi
-    printf 'Verified the 21-migration baseline and %d incremental migrations.\n' "$(( ${#current[@]} - 21 ))"
-  )
+  # Keep the fresh install and both populated upgrade paths independent.
+  # The shell runs entirely against the disposable component stubs.
+  for count in 21 30; do
+    database="bakery_upgrade_$count"
+    docker exec "$container" createdb -U postgres --template=postgres "$database"
+    (
+      cd "$root"
+      export BAKERY_QA_DATABASE="$database"
+      manifest=scripts/qa/baseline-7018197.sha256
+      if [[ "$count" == 30 ]]; then manifest=scripts/qa/baseline-802e3fd.sha256; fi
+      "$root/scripts/qa/db-upgrade.sh" "$count" "$manifest" "$upgrade_sql_dir"
+    )
+  done
 fi
 for migration in "$root"/supabase/migrations/*.sql; do
   "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <"$migration"
