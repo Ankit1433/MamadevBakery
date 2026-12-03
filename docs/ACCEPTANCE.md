@@ -19,7 +19,7 @@ This report covers the 1.1.0 staging release. The integrated update is intended 
 | Weekly orders | Implemented for approved recurring cash plans. SQL checks cover generation, deduplication and staff control. | Configure a staging scheduler and verify a due order and cancellation before enabling. |
 | Birthday cake, office snack and bulk enquiries | Implemented as dated enquiries with staff follow-up. Backend validation and workflow fixtures cover request ownership and status. | Verify the shop’s quoting and confirmation process. |
 | Birthday reminders | Implemented with optional saved month/day, withdrawal, annual deduplication and an in-app inbox. SQL tests cover the scheduler and withdrawal. FCM delivery is provider-mocked. | Schedule the staging job and verify real delivery and opt-out. |
-| Counter billing, receipts and barcode | Implemented with shared stock, PDF receipts and keyboard scanner support. The existing browser receipt smoke verified PDF generation. Native camera scanning requires its client flag and camera permission. | Verify the shop scanner, camera, printer and sharing on actual hardware. |
+| Counter billing, receipts and barcode | Implemented with shared stock, PDF receipts and keyboard scanner support. A connected staff browser completed a local counter sale and downloaded a valid PDF. Native camera scanning requires the client flag and camera permission. | Verify the shop scanner, camera, printer and sharing on actual hardware. |
 | Suppliers, purchase orders and invoice receiving | Implemented and tested locally for authorization, idempotency and atomic stock updates. A purchase order accepts one matching invoice in full. Direct invoice receiving covers separate partial shipments. | Test one end-to-end order and receipt with the shop’s purchase data. |
 | Stock, expiry, waste, CSV | Implemented. Local regression checks cover batch-level adjustments, exact-batch disposal, import rollback and stock races. Inventory and sales CSV escape spreadsheet formula text. | Verify supplier costs, expiry handling, CSV import and exports using a staging copy of the catalogue. |
 | Cash drawer, daily closing and product margin | Implemented. SQL and widget checks cover cash reconciliation, adjustment history, discount allocation and profit. | Reconcile a full Surat business day with staff test accounts. |
@@ -35,6 +35,21 @@ This report covers the 1.1.0 staging release. The integrated update is intended 
 ## Running the checks
 
 Use the committed Flutter lockfile and the commands in the QA guide. The browser tests cover cash pickup, cash delivery, and staff fulfillment and settlement. PostgreSQL 17 exercises the migration set with real lock contention across independent sessions. The Edge Function tests use payment and messaging fixtures. The staging read-only smoke checks are separate from authenticated purchase and fulfillment acceptance. [QA guide](QA.md)
+
+## Integrated verification results
+
+| Check | Result |
+| --- | --- |
+| Flutter analyzer and tests | Zero analyzer findings and 30 passing unit and widget tests with Flutter 3.41.6. |
+| Chromium acceptance | Cash pickup and tracking, cash delivery with a saved address, and staff fulfillment and settlement passed. Connected browser tests covered sign-in, order history and a counter sale with a PDF receipt using local GoTrue and PostgREST. Other connected browser checks completed Web password recovery with Mailpit and account deletion. |
+| PostgreSQL and HTTP API | All 21 migrations and regression fixtures passed. Contention tests covered the last stock unit, combo components, coupon limit and society slot. The PostgREST smoke verified explicit grants, buyer isolation and staff-only writes. The backup restore and an incremental 14-to-21 upgrade preserved existing orders and stock. |
+| Edge Function tests | Ten passed with simulated providers. These include Razorpay and Firebase request fixtures. |
+| Connected Web release | The initial Dart bundle measured 1,039,505 bytes gzip against a 1,048,576-byte limit. Archive integrity and the unprivileged container smoke checks passed. |
+| Android staging APK and AAB | Signed 1.1.0 build 2 with the prior staging test certificate. APK signature and 16 KiB alignment checks passed for ARM64. AAB signature, manifest and bundletool validation passed for ARM64, ARMv7 and x86-64. Both require Android 7 or later. Coupons and camera controls are enabled. Physical checkout, scanner testing and Play Console acceptance remain pending. |
+| GitHub Actions | The Flutter/browser/runtime, PostgreSQL/recovery and Edge Function jobs passed for the integrated work-branch revision. [GitHub Actions run](https://github.com/Ankit1433/MamadevBakery/actions/runs/47045913946) |
+| iOS build | Build instructions prepared. Linux lacks macOS, Xcode and the distribution signing profile. |
+
+The migration upgrade and release builds are ready for staging acceptance. Production readiness depends on the named hosted, provider and device checks, plus operator approval. [Staging deployment](DEPLOYMENT.md#roll-out-to-the-existing-supabase-staging-project)
 
 ## External setup before launch
 

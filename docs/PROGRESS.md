@@ -61,3 +61,5 @@ The `work` branch included two README and screenshot commits after the Phase 2 h
 | Deployment and QA | Protected manual staging workflow, read-only staging smoke checks, real local PostgREST access tests, expanded browser acceptance, migration upgrade and recovery drill. |
 
 The operator confirmed the original hosted setup with 14 migrations and 12 sample products. The new 21-migration staging upgrade was verified locally with a pre-existing order and inventory. No migration or function deployment was made to the hosted project during this pass. Hosted staging workflows, provider dependencies and device checks are recorded in the [acceptance report](ACCEPTANCE.md).
+
+Flutter analysis, 30 Flutter tests, three integrated browser flows, PostgreSQL regression and four checkout races, the API and recovery drill, and ten mocked provider tests passed. GitHub Actions passed on the integrated application revision. The connected Web ZIP and signed Android APK and AAB were built from application source revision `25ca430`. The AAB includes ARM64, ARMv7 and x86-64. [Verified staging downloads](https://github.com/Ankit1433/MamadevBakery/tree/release-1.1.0-assets)

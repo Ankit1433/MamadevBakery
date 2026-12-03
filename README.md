@@ -13,6 +13,8 @@ Mamadev Bakery is a Flutter storefront and staff dashboard for a family bakery a
 
 **Project status** · The local demo runs with sample data. The existing Supabase staging project has the first 14 migrations and its sample catalogue. Apply the incremental migrations before testing the current connected build. [Implementation tracker](docs/PROGRESS.md)
 
+The staging downloads include the incremental Supabase SQL and the connected application builds. Use the versioned checksums to verify the downloads. [1.1.0 staging artifacts](https://github.com/Ankit1433/MamadevBakery/tree/release-1.1.0-assets)
+
 ## Storefront screenshots
 
 | Home | Categories | Product grid |
