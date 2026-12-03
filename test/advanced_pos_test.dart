@@ -3,9 +3,29 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:smart_bakery/core/models.dart';
 import 'package:smart_bakery/features/pos/offline_counter.dart';
 import 'package:smart_bakery/features/pos/pos_documents.dart';
+
+final class _InterruptiblePreferences extends InMemorySharedPreferencesAsync {
+  _InterruptiblePreferences() : super.empty();
+
+  bool interruptNextSave = false;
+
+  @override
+  Future<bool> setString(
+    String key,
+    String value,
+    SharedPreferencesOptions options,
+  ) {
+    if (interruptNextSave) {
+      interruptNextSave = false;
+      return Future.error(StateError('Preferences write interrupted'));
+    }
+    return super.setString(key, value, options);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -67,6 +87,42 @@ void main() {
       final accepted = (await store.drafts()).single;
       expect(accepted.status, CounterDraftStatus.synced);
       expect(accepted.orderId, 'order-id');
+    },
+  );
+
+  test(
+    'a reopened till retains the request after an interrupted receipt write',
+    () async {
+      final platform = _InterruptiblePreferences();
+      SharedPreferencesAsyncPlatform.instance = platform;
+      final till = OfflineCounterStore('staff');
+      final pending = draft(CounterDraftStatus.provisional, 2);
+      await till.save(pending);
+      platform.interruptNextSave = true;
+      await expectLater(
+        till.save(
+          pending.withResult(CounterDraftStatus.synced, orderId: 'order-id'),
+        ),
+        throwsStateError,
+      );
+
+      final persisted = await platform.getPreferences(
+        const GetPreferencesParameters(filter: PreferencesFilters()),
+        const SharedPreferencesOptions(),
+      );
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.withData(persisted);
+      final reopenedTill = OfflineCounterStore('staff');
+      final retry = (await reopenedTill.drafts()).single;
+      expect(retry.status, CounterDraftStatus.provisional);
+      expect(retry.syncParameters, pending.syncParameters);
+
+      await reopenedTill.save(
+        retry.withResult(CounterDraftStatus.synced, orderId: 'order-id'),
+      );
+      final completed = (await reopenedTill.drafts()).single;
+      expect(completed.status, CounterDraftStatus.synced);
+      expect(completed.orderId, 'order-id');
     },
   );
 
