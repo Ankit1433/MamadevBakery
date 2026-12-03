@@ -11,6 +11,7 @@ const growthFlagLabels = {
   'combos': 'Component combos',
   'society_delivery': 'Society delivery',
   'loyalty': 'Loyalty points',
+  'loyalty_redemption': 'Redeem loyalty points',
   'referrals': 'Customer referrals',
   'recurring_orders': 'Weekly orders',
   'bulk_orders': 'Special-order requests',
@@ -32,6 +33,7 @@ class GrowthFlags {
   bool get combos => this['combos'];
   bool get societyDelivery => this['society_delivery'];
   bool get loyalty => this['loyalty'];
+  bool get loyaltyRedemption => this['loyalty_redemption'] && loyalty;
   bool get referrals => this['referrals'];
   bool get recurringOrders => this['recurring_orders'];
   bool get bulkOrders => this['bulk_orders'];

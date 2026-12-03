@@ -116,12 +116,14 @@ class CheckoutRequest {
     this.instructions = '',
     this.slot = '',
     this.coupon = '',
+    this.loyaltyPoints = 0,
     this.payment = PaymentMethod.cash,
   });
   final Map<String, int> items;
   final Fulfillment fulfillment;
   final String requestId, instructions, slot, coupon;
   final Address? address;
+  final int loyaltyPoints;
   final PaymentMethod payment;
 }
 

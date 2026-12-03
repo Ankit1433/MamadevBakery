@@ -315,6 +315,9 @@ class DemoBakeryRepository implements BakeryRepository {
     if (request.coupon.trim().isNotEmpty) {
       throw const BakeryException('This coupon is unavailable.');
     }
+    if (request.loyaltyPoints != 0) {
+      throw const BakeryException('Bakery points need a connected shop.');
+    }
     if (request.items.isEmpty || request.items.length > 50) {
       throw const BakeryException(
         'Add between 1 and 50 products to your cart.',

@@ -130,6 +130,7 @@ Map<String, dynamic> writeRequest(CheckoutRequest request) => {
   'instructions': request.instructions,
   'slot': request.slot,
   'coupon': request.coupon,
+  if (request.loyaltyPoints != 0) 'loyalty_points': request.loyaltyPoints,
   'payment': enumValue(request.payment),
 };
 

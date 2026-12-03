@@ -5,6 +5,7 @@ export 'growth_data.dart'
         GrowthPurchaseSuggestions,
         GrowthSlot,
         growthFlagsProvider,
+        growthCustomerDataProvider,
         growthPurchaseSuggestionsProvider,
         growthSlotsProvider;
 export 'staff_panel.dart' show GrowthAdminPanel;

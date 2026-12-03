@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
@@ -27,11 +28,13 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   final _instructions = TextEditingController();
   final _coupon = TextEditingController();
+  final _points = TextEditingController();
   Fulfillment _fulfillment = Fulfillment.pickup;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   String? _selectedAddressId;
   String _slot = '';
   String _appliedCoupon = '';
+  int _appliedPoints = 0;
   String? _quoteSignature;
   String? _requestSignature;
   String? _requestId;
@@ -43,6 +46,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   void dispose() {
     _instructions.dispose();
     _coupon.dispose();
+    _points.dispose();
     super.dispose();
   }
 
@@ -84,6 +88,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     instructions: _instructions.text.trim(),
     slot: _fulfillment != Fulfillment.pickup ? _slot : '',
     coupon: _appliedCoupon,
+    loyaltyPoints: _appliedPoints,
     payment: payment,
   );
 
@@ -102,6 +107,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       request.address?.phone,
       request.slot,
       request.coupon,
+      request.loyaltyPoints,
       for (final key in orderedKeys) [key, request.items[key]],
       if (placement) request.instructions,
       if (placement) request.payment.name,
@@ -199,6 +205,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final delivery = homeDelivery || societyDelivery;
     final online = ref.watch(onlineCheckoutEnabledProvider).valueOrNull == true;
     final growth = ref.watch(growthFlagsProvider).valueOrNull;
+    final canRedeem =
+        growth?.loyaltyRedemption == true &&
+        user != null &&
+        _paymentMethod == PaymentMethod.cash;
+    final rewards = canRedeem ? ref.watch(growthCustomerDataProvider) : null;
+    final availablePoints =
+        (rewards?.valueOrNull?['loyalty_points'] as num?)?.toInt() ?? 0;
     final societyEnabled = growth?.societyDelivery == true;
     final zones = ref.watch(zonesProvider).valueOrNull;
     final deliveryUnavailable = zones != null && !zones.any(allowsHomeDelivery);
@@ -418,6 +431,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                 ? null
                                 : (_) => setState(() {
                                     _paymentMethod = method;
+                                    if (method != PaymentMethod.cash)
+                                      _clearPoints();
                                     _placementError = null;
                                   }),
                           ),
@@ -476,6 +491,48 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+          ],
+          if ((canRedeem && availablePoints > 0) || _appliedPoints > 0) ...[
+            if (_appliedPoints > 0)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _loyaltyCopy(context, 'applied', _appliedPoints),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _placing
+                        ? null
+                        : () => setState(() {
+                            _clearPoints();
+                            _placementError = null;
+                          }),
+                    child: Text(cx(context, 'Remove')),
+                  ),
+                ],
+              )
+            else ...[
+              Text(_loyaltyCopy(context, 'balance', availablePoints)),
+              TextField(
+                key: const ValueKey('checkout-loyalty-points'),
+                controller: _points,
+                enabled: !_placing,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                maxLength: 6,
+                onSubmitted: _placing ? null : (_) => _applyPoints(),
+                decoration: InputDecoration(
+                  labelText: _loyaltyCopy(context, 'redeem'),
+                  counterText: '',
+                  suffixIcon: TextButton(
+                    onPressed: _placing ? null : _applyPoints,
+                    child: Text(cx(context, 'Apply')),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
           ],
           if (userState.isLoading && user == null)
@@ -616,8 +673,51 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   void _applyCoupon() => setState(() {
     _appliedCoupon = _coupon.text.trim().toUpperCase();
+    if (_appliedCoupon.isNotEmpty) _clearPoints();
     _placementError = null;
   });
+
+  void _applyPoints() {
+    final points = int.tryParse(_points.text) ?? 0;
+    if (points <= 0) return;
+    setState(() {
+      _appliedCoupon = '';
+      _coupon.clear();
+      _appliedPoints = points;
+      _placementError = null;
+    });
+  }
+
+  void _clearPoints() {
+    _appliedPoints = 0;
+    _points.clear();
+  }
+}
+
+String _loyaltyCopy(BuildContext context, String field, [int points = 0]) {
+  final copy = switch (field) {
+    'balance' => (
+      '$points points available · 1 point = ₹1',
+      '$points પોઈન્ટ ઉપલબ્ધ · 1 પોઈન્ટ = ₹1',
+      '$points पॉइंट उपलब्ध · 1 पॉइंट = ₹1',
+    ),
+    'applied' => (
+      '$points points requested',
+      '$points પોઈન્ટની વિનંતી',
+      '$points पॉइंट का अनुरोध',
+    ),
+    _ => (
+      'Redeem bakery points',
+      'બેકરી પોઈન્ટ વાપરો',
+      'बेकरी पॉइंट इस्तेमाल करें',
+    ),
+  };
+  return customerLocalized(
+    context,
+    english: copy.$1,
+    gujarati: copy.$2,
+    hindi: copy.$3,
+  );
 }
 
 class _DeliveryTimePicker extends StatelessWidget {
