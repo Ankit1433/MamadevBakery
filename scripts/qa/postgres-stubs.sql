@@ -31,7 +31,8 @@ create table storage.buckets (
 );
 create table storage.objects (
   id uuid primary key default gen_random_uuid(),
-  bucket_id text references storage.buckets
+  bucket_id text references storage.buckets,
+  name text not null
 );
 alter table storage.objects enable row level security;
 

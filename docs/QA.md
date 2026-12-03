@@ -38,10 +38,12 @@ scripts/qa/db-docker.sh --verify-restore
 Add `--verify-api` to run the same database through a real PostgREST container. This option needs Docker and Python 3. The test binds the API to loopback and mints short-lived fixture tokens.
 
 ```sh
-scripts/qa/db-docker.sh --verify-api --verify-restore
+scripts/qa/db-docker.sh --verify-api --verify-restore --verify-upgrade
 ```
 
 The REST check verifies explicit grants without automatic table access, guest catalogue reads, private product costs, owner-only profile and address access, address upsert, server-priced delivery, idempotent placement, and isolated staff actions. It also checks that the buyer sees a staff cancellation and the product's stock is restored.
+
+The upgrade check confirms the original 21 migration files match the v1.1.1 checksums. It creates legacy accounts, stock, orders and payments on a populated copy, then applies the remaining migrations without rerunning the seed. It compares the original records, validates the recorded migration order, checks staff and customer isolation, and retries an order with the original checkout payload. The regular clean-install tests run in a separate database. Both databases are disposable PostgreSQL instances with component stubs.
 
 For a disposable, already migrated and seeded local Supabase database, run with an administrative database connection. The script inserts isolated fixture accounts and inventory, then removes them on exit.
 
@@ -50,7 +52,7 @@ PGHOST=127.0.0.1 PGPORT=54322 PGUSER=postgres PGDATABASE=postgres \
   scripts/qa/db-regression.sh
 ```
 
-The SQL assertions exercise real PostgreSQL role and RLS policies, profile creation, private supplier costs, delivery minimums and locality matching, server pricing, order retries, customer order isolation, and cancellation stock restoration. The concurrency check confirms one database session is blocked by the other before allowing the pickup transaction to commit, then verifies the counter sale fails and only one unit is deducted.
+The SQL assertions exercise real PostgreSQL role and RLS policies, profile creation, private supplier costs, delivery minimums and locality matching, server pricing, order retries, customer order isolation, and cancellation stock restoration. The concurrency check confirms one database session is blocked by the other before allowing the pickup transaction to commit, then verifies the connected counter sale fails and only one unit is deducted. When the offline counter RPC is installed, the harness repeats the race with a queued offline sale attempting synchronization against that same last stock unit.
 
 Payment database checks exercise the disabled feature flag, server-only capture permission, exact paise amounts, and idempotent event receipt. They use a test fixture and leave the payment feature disabled.
 

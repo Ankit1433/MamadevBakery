@@ -3,6 +3,11 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 psql=("${BAKERY_PSQL:-psql}" -X -v ON_ERROR_STOP=1)
+mode=${1:-}
+case "$mode" in
+  ''|--offline-counter) ;;
+  *) printf 'Usage: %s [--offline-counter]\n' "$0" >&2; exit 64 ;;
+esac
 work=$(mktemp -d)
 
 cleanup() {
@@ -22,11 +27,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for fixture in "$root"/supabase/tests/*.sql; do
-  printf 'Running database fixture %s
-' "${fixture##*/}"
-  "${psql[@]}" <"$fixture"
-done
+if [[ "$mode" != --offline-counter ]]; then
+  for fixture in "$root"/supabase/tests/*.sql; do
+    printf 'Running database fixture %s\n' "${fixture##*/}"
+    "${psql[@]}" <"$fixture"
+  done
+fi
 
 read -r product customer staff < <(
   "${psql[@]}" -At -c "select concat_ws(' ', gen_random_uuid(), gen_random_uuid(), gen_random_uuid())"
@@ -36,6 +42,24 @@ test -n "$customer"
 test -n "$staff"
 first_session="bakery-qa-order-$product"
 second_session="bakery-qa-counter-$product"
+counter_statement="select public.place_order('{\"fulfillment\":\"counter\",\"request_id\":\"qa-race-counter\",\"items\":{\"$product\":1}}');"
+prepare_counter=''
+cleanup_counter=''
+restore_counter=''
+counter_name='connected counter checkout'
+if [[ "$mode" == --offline-counter ]]; then
+  original_flag=$("${psql[@]}" -Atc "select value from public.store_settings where key='advanced_pos'")
+  case "$original_flag" in
+    '') restore_counter="delete from public.store_settings where key = 'advanced_pos';" ;;
+    true|false) restore_counter="update public.store_settings set value = '$original_flag'::jsonb where key = 'advanced_pos';" ;;
+    *) printf 'Unexpected advanced_pos setting before the offline race.\n' >&2; exit 1 ;;
+  esac
+  prepare_counter="insert into public.store_settings (key, value) values ('advanced_pos', 'true'::jsonb)
+    on conflict (key) do update set value=excluded.value;"
+  counter_statement="select public.sync_offline_counter('$product', '$staff', '{\"$product\":1}', '{\"$product\":4500}');"
+  cleanup_counter="delete from bakery_private.offline_counter_uploads where client_id = '$product';"
+  counter_name='offline counter synchronization'
+fi
 
 "${psql[@]}" -q <<SQL
 begin;
@@ -46,6 +70,7 @@ insert into public.roles (user_id, role) values ('$staff', 'admin');
 insert into public.products (id, category_id, name, price, mrp)
 values ('$product', '10000000-0000-0000-0000-000000000001', 'QA Last Item', 4500, 4800);
 insert into public.inventory_batches (product_id, quantity) values ('$product', 1);
+$prepare_counter
 commit;
 SQL
 
@@ -53,6 +78,7 @@ cat >"$work/cleanup.sql" <<SQL
 begin;
 create temporary table qa_order_ids on commit drop as
   select id from public.orders where created_by in ('$customer', '$staff');
+$cleanup_counter
 delete from public.audit_logs where actor_id in ('$customer', '$staff');
 delete from public.inventory_movements where product_id = '$product';
 delete from public.refunds
@@ -66,6 +92,7 @@ delete from public.orders where id in (select id from qa_order_ids);
 delete from public.inventory_batches where product_id = '$product';
 delete from public.products where id = '$product';
 delete from auth.users where id in ('$customer', '$staff');
+$restore_counter
 commit;
 SQL
 
@@ -108,7 +135,7 @@ begin;
 set local statement_timeout = '20s';
 set local role authenticated;
 set local request.jwt.claim.sub = '$staff';
-select public.place_order('{"fulfillment":"counter","request_id":"qa-race-counter","items":{"$product":1}}');
+$counter_statement
 commit;
 SQL
 second_pid=$!
@@ -143,4 +170,4 @@ if [[ "$summary" != '1|0|-1' ]]; then
   printf 'Expected exactly one order, zero stock and one stock deduction, got %s.\n' "$summary" >&2
   exit 1
 fi
-echo 'Concurrent pickup and counter checkout shared the last unit correctly.'
+printf 'Concurrent pickup and %s shared the last unit correctly.\n' "$counter_name"
