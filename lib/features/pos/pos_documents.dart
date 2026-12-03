@@ -23,16 +23,17 @@ bool printablePosBarcode(String value) =>
     RegExp(r'^[\x20-\x7e]{1,48}$').hasMatch(value.trim());
 
 Future<pw.ThemeData> _theme() async {
-  final fonts = await Future.wait([
-    rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
-    rootBundle.load('assets/fonts/Roboto-Bold.ttf'),
-    rootBundle.load('assets/fonts/NotoSansGujarati-Regular.ttf'),
-    rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf'),
-  ]);
   return pw.ThemeData.withFont(
-    base: pw.Font.ttf(fonts[0]),
-    bold: pw.Font.ttf(fonts[1]),
-    fontFallback: [pw.Font.ttf(fonts[2]), pw.Font.ttf(fonts[3])],
+    base: pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-Regular.ttf')),
+    bold: pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-Bold.ttf')),
+    fontFallback: [
+      pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoSansGujarati-Regular.ttf'),
+      ),
+      pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf'),
+      ),
+    ],
   );
 }
 
