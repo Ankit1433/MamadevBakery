@@ -9,6 +9,31 @@ class _Copy {
 }
 
 const _gujarati = <String, String>{
+  'Plan supplier orders and receive stock against an invoice.':
+      'સપ્લાયરને આપવાના ઓર્ડરની યોજના બનાવો અને બિલ પ્રમાણે સ્ટોક મેળવો.',
+  'New purchase order': 'નવો ખરીદી ઓર્ડર',
+  'Save purchase order': 'ખરીદી ઓર્ડર સાચવો',
+  'Purchase orders': 'ખરીદી ઓર્ડર',
+  'No purchase orders yet.': 'હજુ કોઈ ખરીદી ઓર્ડર નથી.',
+  'Stock received': 'સ્ટોક મળ્યો',
+  'Awaiting stock': 'સ્ટોકની રાહમાં',
+  'Receive order': 'ઓર્ડરનો સ્ટોક મેળવો',
+  'Cancel purchase order': 'ખરીદી ઓર્ડર રદ કરો',
+  'Cancel this order with the supplier first.':
+      'પહેલાં સપ્લાયર પાસે આ ઓર્ડર રદ કરો.',
+  'Keep order': 'ઓર્ડર રાખો',
+  'Check that all quantities and costs match the supplier invoice.':
+      'બધી માત્રા અને કિંમત સપ્લાયરના બિલ પ્રમાણે છે તે ચકાસો.',
+  'Stock batches': 'સ્ટોક બૅચ',
+  'No stock batches.': 'સ્ટોકની કોઈ બૅચ નથી.',
+  'Batch': 'બૅચ',
+  'Discard stock': 'સ્ટોક કાઢી નાખો',
+  'Units in this batch': 'આ બૅચમાં એકમો',
+  'Enter a valid quantity from this batch.':
+      'આ બૅચમાંથી માન્ય માત્રા દાખલ કરો.',
+  'Damaged': 'નુકસાન પામેલ',
+  'Expired': 'મુદત પૂરી',
+  'Export stock CSV': 'સ્ટોક CSV નિકાસ કરો',
   'Expiry alert days': 'સમાપ્તિ ચેતવણીના દિવસો',
   'Enter a number from 1 to 90.': '૧ થી ૯૦ સુધીની સંખ્યા દાખલ કરો.',
 
@@ -166,7 +191,7 @@ const _gujarati = <String, String>{
   'Revenue': 'આવક',
   'Sales': 'વેચાણ',
   'Average order value': 'સરેરાશ ઓર્ડર મૂલ્ય',
-  'Delivery fees collected': 'મળેલ ડિલિવરી શુલ્ક',
+  'Delivery fees billed': 'બિલમાં ઉમેરેલ ડિલિવરી શુલ્ક',
   'Product sales': 'ઉત્પાદન વેચાણ',
   'Units': 'એકમ',
   'Estimated margin': 'અંદાજિત નફો',
@@ -193,14 +218,12 @@ const _gujarati = <String, String>{
   'Update the bill to match available stock.': 'ઉપલબ્ધ સ્ટોક પ્રમાણે બિલ બદલો.',
   'Gross profit deducts product costs and discounts. Delivery expenses are tracked separately when available.':
       'કુલ નફામાંથી ઉત્પાદન ખર્ચ અને છૂટ ઘટાડવામાં આવે છે. ડિલિવરી ખર્ચ ઉપલબ્ધ હોય ત્યારે અલગથી નોંધાય છે.',
-  'Product figures use item prices before order discounts.':
-      'ઉત્પાદનના આંકડામાં ઓર્ડરની છૂટ પહેલાંની કિંમત વપરાય છે.',
+  'Each product’s revenue and margin include its share of order discounts.':
+      'દરેક ઉત્પાદનની આવક અને નફામાં ઓર્ડરની છૂટનો તેનો હિસ્સો ગણવામાં આવે છે.',
   'Cancel this order and restore the stock.':
       'આ ઓર્ડર રદ કરો અને સ્ટોક પાછો ઉમેરો.',
   'Growth': 'વૃદ્ધિ',
   'Purchases': 'ખરીદી',
-  'Receive supplier invoices into shared inventory.':
-      'સપ્લાયરના બિલથી સામૂહિક સ્ટોક ઉમેરો.',
   'Add supplier': 'સપ્લાયર ઉમેરો',
   'Edit supplier': 'સપ્લાયર સંપાદિત કરો',
   'Receive purchase': 'ખરીદીનો સ્ટોક સ્વીકારો',

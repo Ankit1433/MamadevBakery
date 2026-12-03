@@ -461,14 +461,27 @@ class _ProductSales {
   static Iterable<_ProductSales> from(Iterable<BakeryOrder> sales) {
     final products = <String, _ProductSales>{};
     for (final order in sales) {
+      final discount = BigInt.from(order.quote.discount);
+      final subtotal = BigInt.from(order.quote.subtotal);
+      var runningRevenue = 0;
+      var allocatedDiscount = 0;
       for (final line in order.lines) {
         final product = products.putIfAbsent(
           line.productId,
           () => _ProductSales(line.name),
         );
+        runningRevenue += line.total;
+        var net = line.total;
+        // Accumulating rounded shares assigns the full order discount in paise.
+        if (discount > BigInt.zero && subtotal > BigInt.zero) {
+          final share = (BigInt.from(runningRevenue) * discount ~/ subtotal)
+              .toInt();
+          net -= share - allocatedDiscount;
+          allocatedDiscount = share;
+        }
+        product.revenue += net;
+        product.margin += net - line.quantity * line.unitCost;
         product.quantity += line.quantity;
-        product.revenue += line.total;
-        product.margin += line.total - line.quantity * line.unitCost;
       }
     }
     return products.values;
@@ -636,7 +649,7 @@ class _ReportsState extends ConsumerState<_Reports> {
                   const Color(0xFFF7E0BC),
                 ),
                 (
-                  copy('Delivery fees collected'),
+                  copy('Delivery fees billed'),
                   money(summary.delivery),
                   Icons.local_shipping_outlined,
                   const Color(0xFFDDE9D9),
@@ -667,7 +680,7 @@ class _ReportsState extends ConsumerState<_Reports> {
                   _PanelTitle(copy('Product sales')),
                   Text(
                     copy(
-                      'Product figures use item prices before order discounts.',
+                      'Each product’s revenue and margin include its share of order discounts.',
                     ),
                   ),
                   if (products.isEmpty)
@@ -695,7 +708,9 @@ class _ReportsState extends ConsumerState<_Reports> {
 
 String _csvCell(Object value) {
   var text = value.toString();
-  if (value is String && RegExp(r'^[=+\-@\t\r]').hasMatch(text)) {
+  if (value is String &&
+      (RegExp(r'^[=+\-@]').hasMatch(text.trimLeft()) ||
+          RegExp(r'^[\t\r\n]').hasMatch(text))) {
     text = "'$text";
   }
   return '"${text.replaceAll('"', '""')}"';

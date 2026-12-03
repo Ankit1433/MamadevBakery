@@ -75,6 +75,13 @@ final _purchases = FutureProvider.autoDispose<List<_OpsRow>>((ref) async {
       : _opsRows(await client.rpc('list_shop_purchases'));
 });
 
+final _purchaseOrders = FutureProvider.autoDispose<List<_OpsRow>>((ref) async {
+  final client = ref.watch(connectedClientProvider);
+  return client == null
+      ? []
+      : _opsRows(await client.rpc('list_shop_purchase_orders'));
+});
+
 class _ShopPurchases extends ConsumerWidget {
   const _ShopPurchases({required this.copy});
 
@@ -107,26 +114,89 @@ class _ShopPurchases extends ConsumerWidget {
     WidgetRef ref,
     SupabaseClient client,
     List<_OpsRow> suppliers,
-    List<Product> products,
-  ) async {
+    List<Product> products, {
+    bool placeOrder = false,
+  }) async {
     final saved = await _showAdminDialog<bool>(
       context: context,
       builder: (_) => _PurchaseForm(
         copy: copy,
         suppliers: suppliers,
         products: products,
+        placeOrder: placeOrder,
         receive: (values) async {
           await client.rpc(
-            'receive_shop_purchase',
+            placeOrder ? 'create_shop_purchase_order' : 'receive_shop_purchase',
             params: {'p_request': values},
           );
         },
       ),
     );
-    if (saved == true && context.mounted) {
+    if (saved != true || !context.mounted) return;
+    if (placeOrder) {
+      ref.invalidate(_purchaseOrders);
+    } else {
       ref.invalidate(_purchases);
       _refreshProducts(ref);
     }
+  }
+
+  Future<void> _receiveOrder(
+    BuildContext context,
+    WidgetRef ref,
+    SupabaseClient client,
+    _OpsRow order,
+  ) async {
+    final saved = await _showAdminDialog<bool>(
+      context: context,
+      builder: (_) => _ReceivePurchaseOrder(
+        copy: copy,
+        lines: _opsRows(order['lines']),
+        receive: (values) async {
+          await client.rpc(
+            'receive_shop_purchase_order',
+            params: {'p_id': order['id'], 'p_receipt': values},
+          );
+        },
+      ),
+    );
+    if (saved != true || !context.mounted) return;
+    ref.invalidate(_purchaseOrders);
+    ref.invalidate(_purchases);
+    _refreshProducts(ref);
+  }
+
+  Future<void> _cancelOrder(
+    BuildContext context,
+    WidgetRef ref,
+    SupabaseClient client,
+    _OpsRow order,
+  ) async {
+    final confirmed = await _showAdminDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(copy('Cancel purchase order')),
+        content: Text(copy('Cancel this order with the supplier first.')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(copy('Keep order')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(copy('Cancel purchase order')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final saved = await _perform(context, () async {
+      await client.rpc(
+        'cancel_shop_purchase_order',
+        params: {'p_id': order['id']},
+      );
+    });
+    if (saved && context.mounted) ref.invalidate(_purchaseOrders);
   }
 
   @override
@@ -142,12 +212,28 @@ class _ShopPurchases extends ConsumerWidget {
       children: [
         _Heading(
           title: copy('Purchases'),
-          subtitle: copy('Receive supplier invoices into shared inventory.'),
+          subtitle: copy(
+            'Plan supplier orders and receive stock against an invoice.',
+          ),
           actions: [
             OutlinedButton.icon(
               onPressed: () => _supplier(context, ref, client),
               icon: const Icon(Icons.person_add_alt),
               label: Text(copy('Add supplier')),
+            ),
+            OutlinedButton.icon(
+              onPressed: active.isEmpty || products.isEmpty
+                  ? null
+                  : () => _record(
+                      context,
+                      ref,
+                      client,
+                      active,
+                      products,
+                      placeOrder: true,
+                    ),
+              icon: const Icon(Icons.playlist_add),
+              label: Text(copy('New purchase order')),
             ),
             FilledButton.icon(
               onPressed: active.isEmpty || products.isEmpty
@@ -158,6 +244,63 @@ class _ShopPurchases extends ConsumerWidget {
             ),
           ],
         ),
+        _Read(
+          value: ref.watch(_purchaseOrders),
+          retry: () => ref.invalidate(_purchaseOrders),
+          copy: copy,
+          builder: (rows) => _Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _PanelTitle(copy('Purchase orders')),
+                if (rows.isEmpty) _Empty(copy('No purchase orders yet.')),
+                for (final order in rows)
+                  ExpansionTile(
+                    key: ValueKey(order['id']),
+                    tilePadding: EdgeInsets.zero,
+                    title: Text(order['supplier'] as String),
+                    subtitle: Text(
+                      '${_orderNumber(order['id'] as String)} · ${copy(switch (order['status']) {
+                        'received' => 'Stock received',
+                        'cancelled' => 'Cancelled',
+                        _ => 'Awaiting stock',
+                      })}',
+                    ),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final line in _opsRows(order['lines']))
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '${line['quantity']} × ${line['product']}',
+                          ),
+                          trailing: Text(money(_opsInt(line, 'unit_cost'))),
+                        ),
+                      if (order['status'] == 'ordered')
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            FilledButton.tonal(
+                              onPressed: () =>
+                                  _receiveOrder(context, ref, client, order),
+                              child: Text(copy('Receive order')),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  _cancelOrder(context, ref, client, order),
+                              child: Text(copy('Cancel purchase order')),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         _TwoPanels(
           leftWeight: 3,
           rightWeight: 2,
@@ -323,12 +466,14 @@ class _PurchaseForm extends StatefulWidget {
     required this.suppliers,
     required this.products,
     required this.receive,
+    this.placeOrder = false,
   });
 
   final _Copy copy;
   final List<_OpsRow> suppliers;
   final List<Product> products;
   final Future<void> Function(_OpsRow) receive;
+  final bool placeOrder;
 
   @override
   State<_PurchaseForm> createState() => _PurchaseFormState();
@@ -370,8 +515,8 @@ class _PurchaseFormState extends State<_PurchaseForm> {
   Future<void> _save() async {
     final data = <String, Object?>{
       'supplier_id': _supplier,
-      'invoice_number': _invoice.text.trim(),
-      'purchased_on': _isoDay(_day),
+      if (!widget.placeOrder) 'invoice_number': _invoice.text.trim(),
+      if (!widget.placeOrder) 'purchased_on': _isoDay(_day),
       'lines': [for (final line in _lines) line.toJson()],
     };
     await widget.receive({...data, 'request_id': _id.forData(data)});
@@ -382,7 +527,10 @@ class _PurchaseFormState extends State<_PurchaseForm> {
     final copy = widget.copy;
     return _AdminForm(
       copy: copy,
-      title: copy('Receive purchase'),
+      title: copy(
+        widget.placeOrder ? 'New purchase order' : 'Receive purchase',
+      ),
+      saveLabel: widget.placeOrder ? 'Save purchase order' : 'Receive purchase',
       onSave: _save,
       fields: [
         DropdownButtonFormField<String>(
@@ -403,15 +551,17 @@ class _PurchaseFormState extends State<_PurchaseForm> {
             if (value != null) setState(() => _supplier = value);
           },
         ),
-        _input(_invoice, copy, 'Invoice number', required: true),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: () => _changeDay(),
-            icon: const Icon(Icons.event_outlined),
-            label: Text('${copy('Purchase date')} · ${_isoDay(_day)}'),
+        if (!widget.placeOrder) ...[
+          _input(_invoice, copy, 'Invoice number', required: true),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: () => _changeDay(),
+              icon: const Icon(Icons.event_outlined),
+              label: Text('${copy('Purchase date')} · ${_isoDay(_day)}'),
+            ),
           ),
-        ),
+        ],
         for (final line in _lines)
           _Panel(
             key: ObjectKey(line),
@@ -454,14 +604,15 @@ class _PurchaseFormState extends State<_PurchaseForm> {
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    OutlinedButton(
-                      onPressed: () => _changeDay(line),
-                      child: Text(
-                        line.expiry == null
-                            ? copy('Select expiry date')
-                            : '${copy('Batch expiry date')} · ${_isoDay(line.expiry!)}',
+                    if (!widget.placeOrder)
+                      OutlinedButton(
+                        onPressed: () => _changeDay(line),
+                        child: Text(
+                          line.expiry == null
+                              ? copy('Select expiry date')
+                              : '${copy('Batch expiry date')} · ${_isoDay(line.expiry!)}',
+                        ),
                       ),
-                    ),
                     if (line.expiry != null)
                       IconButton(
                         tooltip: copy('Clear expiry date'),
@@ -493,6 +644,108 @@ class _PurchaseFormState extends State<_PurchaseForm> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ReceivePurchaseOrder extends StatefulWidget {
+  const _ReceivePurchaseOrder({
+    required this.copy,
+    required this.lines,
+    required this.receive,
+  });
+
+  final _Copy copy;
+  final List<_OpsRow> lines;
+  final Future<void> Function(_OpsRow) receive;
+
+  @override
+  State<_ReceivePurchaseOrder> createState() => _ReceivePurchaseOrderState();
+}
+
+class _ReceivePurchaseOrderState extends State<_ReceivePurchaseOrder> {
+  final _invoice = TextEditingController();
+  DateTime _day = _todayInSurat();
+  late final _expiries = List<DateTime?>.filled(widget.lines.length, null);
+
+  @override
+  void dispose() {
+    _invoice.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selectDate([int? index]) async {
+    final day = await _chooseDay(
+      context,
+      index == null ? _day : _expiries[index] ?? _day,
+      allowFuture: index != null,
+    );
+    if (!mounted || day == null) return;
+    setState(() {
+      if (index == null) {
+        _day = day;
+      } else {
+        _expiries[index] = day;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    return _AdminForm(
+      copy: copy,
+      title: copy('Receive order'),
+      saveLabel: 'Receive order',
+      fields: [
+        Text(
+          copy(
+            'Check that all quantities and costs match the supplier invoice.',
+          ),
+        ),
+        _input(_invoice, copy, 'Invoice number', required: true),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => _selectDate(),
+            icon: const Icon(Icons.event_outlined),
+            label: Text('${copy('Purchase date')} · ${_isoDay(_day)}'),
+          ),
+        ),
+        for (var index = 0; index < widget.lines.length; index++) ...[
+          Text(
+            '${widget.lines[index]['quantity']} × ${widget.lines[index]['product']}'
+            ' · ${money(_opsInt(widget.lines[index], 'unit_cost'))}',
+          ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton(
+                onPressed: () => _selectDate(index),
+                child: Text(
+                  _expiries[index] == null
+                      ? copy('Select expiry date')
+                      : '${copy('Batch expiry date')} · ${_isoDay(_expiries[index]!)}',
+                ),
+              ),
+              if (_expiries[index] != null)
+                IconButton(
+                  tooltip: copy('Clear expiry date'),
+                  onPressed: () => setState(() => _expiries[index] = null),
+                  icon: const Icon(Icons.close),
+                ),
+            ],
+          ),
+        ],
+      ],
+      onSave: () => widget.receive({
+        'invoice_number': _invoice.text.trim(),
+        'purchased_on': _isoDay(_day),
+        'expiries': [
+          for (final expiry in _expiries)
+            expiry == null ? null : _isoDay(expiry),
+        ],
+      }),
     );
   }
 }

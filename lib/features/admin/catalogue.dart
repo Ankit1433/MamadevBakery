@@ -13,6 +13,7 @@ class _Catalogue extends ConsumerStatefulWidget {
 class _CatalogueState extends ConsumerState<_Catalogue> {
   String _query = '';
   bool _onlyLow = false;
+  bool _exportingStock = false;
   int _visible = 35;
 
   Future<void> _product(List<Category> categories, [Product? product]) async {
@@ -79,6 +80,78 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     builder: (_) => _StockHistory(product: product, copy: widget.copy),
   );
 
+  Future<void> _batches(Product product) => _showAdminDialog<void>(
+    context: context,
+    builder: (_) => _StockBatches(product: product, copy: widget.copy),
+  );
+
+  Future<void> _exportInventory(SupabaseClient client) async {
+    setState(() => _exportingStock = true);
+    final copy = widget.copy;
+    try {
+      final batches = _opsRows(await client.rpc('list_shop_inventory_batches'));
+      if (!mounted) return;
+      final rows = <List<Object>>[
+        [
+          'product_id',
+          'product',
+          'category',
+          'barcode',
+          'active',
+          'batch_id',
+          'batch_quantity',
+          'expired',
+          'expires_at_ist',
+          'received_at_ist',
+          'supplier_invoice',
+          'product_low_stock_threshold',
+        ],
+        for (final batch in batches)
+          [
+            batch['product_id'] as String,
+            batch['product'] as String,
+            batch['category'] as String,
+            batch['barcode'] as String,
+            batch['active'] == true,
+            batch['batch_id'] as String? ?? '',
+            _opsInt(batch, 'quantity'),
+            batch['expired'] == true,
+            if (batch['expires_at'] case final String expiry)
+              _dateTimeLabel(DateTime.parse(expiry))
+            else
+              '',
+            if (batch['received_at'] case final String received)
+              _dateTimeLabel(DateTime.parse(received))
+            else
+              '',
+            batch['invoice_number'] as String? ?? '',
+            _opsInt(batch, 'low_stock'),
+          ],
+      ];
+      final csv = rows.map((row) => row.map(_csvCell).join(',')).join('\r\n');
+      final saved = await FilePicker.platform.saveFile(
+        dialogTitle: copy('Export stock CSV'),
+        fileName: 'bakery-inventory-${_isoDay(_todayInSurat())}.csv',
+        type: FileType.custom,
+        allowedExtensions: const ['csv'],
+        bytes: Uint8List.fromList(utf8.encode('$csv\r\n')),
+      );
+      if (mounted && saved != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(copy('CSV exported.'))));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _exportingStock = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
@@ -96,6 +169,14 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                 : 'Manage catalogue listings and categories.',
           ),
           actions: [
+            if (inventory && client != null)
+              OutlinedButton.icon(
+                onPressed: _exportingStock
+                    ? null
+                    : () => _exportInventory(client),
+                icon: const Icon(Icons.download_outlined),
+                label: Text(copy('Export stock CSV')),
+              ),
             if (inventory)
               OutlinedButton.icon(
                 onPressed: () => _refreshProducts(ref),
@@ -227,6 +308,9 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                           : null,
                       adjust: () => _stock(shown[index]),
                       history: inventory ? () => _history(shown[index]) : null,
+                      batches: inventory && client != null
+                          ? () => _batches(shown[index])
+                          : null,
                     ),
                   ],
                   if (shown.length > _visible)
@@ -253,13 +337,14 @@ class _ProductTile extends StatelessWidget {
     required this.edit,
     required this.adjust,
     required this.history,
+    required this.batches,
   });
 
   final Product product;
   final String category;
   final bool inventory;
   final _Copy copy;
-  final VoidCallback? edit, history;
+  final VoidCallback? edit, history, batches;
   final VoidCallback adjust;
 
   @override
@@ -320,6 +405,12 @@ class _ProductTile extends StatelessWidget {
               icon: const Icon(Icons.history_outlined),
               onPressed: history,
             ),
+          if (batches != null)
+            IconButton(
+              tooltip: copy('Stock batches'),
+              icon: const Icon(Icons.layers_outlined),
+              onPressed: batches,
+            ),
           IconButton(
             tooltip: copy('Adjust stock'),
             icon: const Icon(Icons.inventory_2_outlined),
@@ -375,10 +466,11 @@ class _AdminForm extends StatefulWidget {
     required this.title,
     required this.fields,
     required this.onSave,
+    this.saveLabel = 'Save',
   });
 
   final _Copy copy;
-  final String title;
+  final String title, saveLabel;
   final List<Widget> fields;
   final Future<void> Function() onSave;
 
@@ -455,7 +547,7 @@ class _AdminFormState extends State<_AdminForm> {
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(widget.copy('Save')),
+              : Text(widget.copy(widget.saveLabel)),
         ),
       ],
     ),
