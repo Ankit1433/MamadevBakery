@@ -104,6 +104,7 @@ const customerTranslations = <String, (String, String)>{
   ),
   'Language': ('ભાષા', 'भाषा'),
   'Search products': ('ઉત્પાદનો શોધો', 'उत्पाद खोजें'),
+  'Clear search': ('શોધ સાફ કરો', 'खोज साफ़ करें'),
   'Search bread, cakes, snacks…': (
     'બ્રેડ, કેક, નાસ્તા શોધો…',
     'ब्रेड, केक, नाश्ते खोजें…',
@@ -275,6 +276,10 @@ const customerTranslations = <String, (String, String)>{
   'Currently unavailable': ('હાલ ઉપલબ્ધ નથી', 'अभी उपलब्ध नहीं है'),
   'Only {count} available': ('ફક્ત {count} ઉપલબ્ધ', 'केवल {count} उपलब्ध'),
   'Remove item': ('વસ્તુ દૂર કરો', 'वस्तु हटाएँ'),
+  'Remove {product} from cart': (
+    'કાર્ટમાંથી {product} દૂર કરો',
+    'कार्ट से {product} हटाएँ',
+  ),
   'Add delivery address': ('ડિલિવરીનું સરનામું ઉમેરો', 'डिलीवरी का पता जोड़ें'),
   'Edit delivery address': ('ડિલિવરીનું સરનામું બદલો', 'डिलीवरी का पता बदलें'),
   'Address label': ('સરનામાનું નામ', 'पते का नाम'),
@@ -315,6 +320,18 @@ const customerTranslations = <String, (String, String)>{
   'Loading': ('લોડ થઈ રહ્યું છે', 'लोड हो रहा है'),
   'Decrease quantity': ('જથ્થો ઘટાડો', 'मात्रा घटाएँ'),
   'Increase quantity': ('જથ્થો વધારો', 'मात्रा बढ़ाएँ'),
+  'Decrease quantity of {product}': (
+    '{product} નો જથ્થો ઘટાડો',
+    '{product} की मात्रा घटाएँ',
+  ),
+  'Increase quantity of {product}': (
+    '{product} નો જથ્થો વધારો',
+    '{product} की मात्रा बढ़ाएँ',
+  ),
+  'Add {product} to cart': (
+    '{product} કાર્ટમાં ઉમેરો',
+    '{product} कार्ट में जोड़ें',
+  ),
   'Your orders': ('તમારા ઓર્ડર', 'आपके ऑर्डर'),
   'Track current orders and revisit past purchases.': (
     'ચાલુ ઓર્ડર ટ્રૅક કરો અને જૂની ખરીદી જુઓ.',

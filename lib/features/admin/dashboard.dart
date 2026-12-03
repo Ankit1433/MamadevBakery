@@ -105,11 +105,17 @@ class _Dashboard extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(child: _PanelTitle(copy('Latest orders'))),
-                            TextButton(
-                              onPressed: () => onSelect(_Section.orders),
-                              child: Text(copy('View orders')),
+                            Flexible(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: TextButton(
+                                  onPressed: () => onSelect(_Section.orders),
+                                  child: Text(copy('View orders')),
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -152,9 +158,11 @@ class _MetricGrid extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       const gap = 12.0;
+      final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final minimumColumnWidth = 150 * math.max(1.0, textScale);
       final maxColumns = math.max(
         1,
-        ((constraints.maxWidth + gap) / 150).floor(),
+        ((constraints.maxWidth + gap) / minimumColumnWidth).floor(),
       );
       final columns = math.min(values.length, maxColumns);
       final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
@@ -183,20 +191,13 @@ class _MetricGrid extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Text(
-                      title,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    Text(title, style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 3),
                     Text(
                       value,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -387,7 +388,9 @@ class _ChartLegend extends StatelessWidget {
         child: const SizedBox.square(dimension: 9),
       ),
       const SizedBox(width: 6),
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
+      Flexible(
+        child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ),
     ],
   );
 }

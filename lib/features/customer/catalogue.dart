@@ -22,7 +22,7 @@ class HomeScreen extends ConsumerWidget {
     final zones =
         ref.watch(zonesProvider).valueOrNull ?? const <DeliveryZone>[];
     final canDeliver = zones.any(allowsHomeDelivery);
-    final isMobile = MediaQuery.sizeOf(context).width < customerDesktop;
+    final isMobile = !usesWideCustomerHeader(context);
     final name = ref.watch(storeNameProvider);
     final location = ref.watch(storeAddressProvider);
     final demo = ref.watch(repositoryProvider).isDemo;
@@ -240,7 +240,8 @@ class _HeroBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final horizontal = constraints.maxWidth >= 640;
+        final horizontal =
+            customerTextAdjustedWidth(context, constraints.maxWidth) >= 640;
         final latin = Localizations.localeOf(context).languageCode == 'en';
         final title = Text(
           cx(context, 'Fresh from\nthe bakery.'),
@@ -371,11 +372,13 @@ class _StoreServices extends StatelessWidget {
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 7),
-                Text(
-                  service.$2,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
+                Flexible(
+                  child: Text(
+                    service.$2,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ],
@@ -394,28 +397,46 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final heading = Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.65,
+        ),
+      ),
+    );
+    final actionLabel = action;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.65,
-              ),
+      child: actionLabel == null
+          ? heading
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final button = TextButton.icon(
+                  onPressed: onTap,
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.arrow_forward, size: 17),
+                  label: Text(actionLabel),
+                );
+                return customerTextAdjustedWidth(
+                          context,
+                          constraints.maxWidth,
+                        ) <
+                        290
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [heading, button],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: heading),
+                          button,
+                        ],
+                      );
+              },
             ),
-          ),
-          if (action != null)
-            TextButton.icon(
-              onPressed: onTap,
-              iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.arrow_forward, size: 17),
-              label: Text(action!),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -429,7 +450,10 @@ class _CategoryTiles extends StatelessWidget {
     if (categories.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = switch (constraints.maxWidth) {
+        final columns = switch (customerTextAdjustedWidth(
+          context,
+          constraints.maxWidth,
+        )) {
           >= 1050 => 10,
           >= 820 => 8,
           >= 600 => 6,
@@ -563,7 +587,8 @@ class _CatalogueResultsState extends ConsumerState<_CatalogueResults> {
                 ),
             ],
           ),
-          loading: () => const LinearProgressIndicator(),
+          loading: () =>
+              LinearProgressIndicator(semanticsLabel: cx(context, 'Loading')),
           error: (error, _) => CustomerError(
             error,
             retry: () => ref.invalidate(categoriesProvider),
@@ -634,10 +659,13 @@ class ProductGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = switch (constraints.maxWidth) {
+        final columns = switch (customerTextAdjustedWidth(
+          context,
+          constraints.maxWidth,
+        )) {
           >= 860 => 4,
           >= 570 => 3,
-          >= 286 => 2,
+          >= 310 => 2,
           _ => 1,
         };
         final gap = columns >= 3 ? 16.0 : 10.0;
@@ -787,7 +815,7 @@ class ProductCard extends ConsumerWidget {
                 ? Align(
                     alignment: Alignment.centerLeft,
                     child: QuantityControl(
-                      compact: true,
+                      productName: product.name,
                       quantity: quantity,
                       onRemove: () =>
                           controller.setQuantity(product, quantity - 1),
@@ -816,6 +844,11 @@ class ProductCard extends ConsumerWidget {
                       product.stock < 1
                           ? cx(context, 'Sold out')
                           : cx(context, 'Add'),
+                      semanticsLabel: product.stock < 1
+                          ? null
+                          : cx(context, 'Add {product} to cart', {
+                              'product': product.name,
+                            }),
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
@@ -991,6 +1024,7 @@ class _ProductOverviewState extends ConsumerState<_ProductOverview> {
             children: [
               if (available > 0)
                 QuantityControl(
+                  productName: product.name,
                   quantity: quantity,
                   onRemove: quantity <= 1
                       ? null
@@ -1037,7 +1071,8 @@ class _ProductOverviewState extends ConsumerState<_ProductOverview> {
       ),
     );
     return LayoutBuilder(
-      builder: (context, constraints) => constraints.maxWidth >= 700
+      builder: (context, constraints) =>
+          customerTextAdjustedWidth(context, constraints.maxWidth) >= 700
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

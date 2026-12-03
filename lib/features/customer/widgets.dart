@@ -7,6 +7,11 @@ import 'localization.dart';
 const customerDesktop = 860.0;
 const customerWidth = 1200.0;
 
+double customerTextAdjustedWidth(BuildContext context, double width) {
+  final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+  return scale > 1 ? width / scale : width;
+}
+
 Color panelColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
     ? const Color(0xFF302421)
@@ -173,11 +178,14 @@ class PageHeading extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.7,
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.7,
+            ),
           ),
         ),
         if (subtitle != null) ...[
@@ -255,6 +263,7 @@ class CustomerLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: cx(context, 'Loading'),
+    liveRegion: true,
     child: BakeryPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -283,19 +292,19 @@ class CustomerLoading extends StatelessWidget {
 class QuantityControl extends StatelessWidget {
   const QuantityControl({
     super.key,
+    required this.productName,
     required this.quantity,
     required this.onRemove,
     required this.onAdd,
-    this.compact = false,
   });
+  final String productName;
   final int quantity;
   final VoidCallback? onRemove, onAdd;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final size = compact ? 40.0 : 48.0;
+    const touchTarget = BoxConstraints.tightFor(width: 48, height: 48);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.primary.withValues(alpha: 0.08),
@@ -305,22 +314,31 @@ class QuantityControl extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            constraints: BoxConstraints.tightFor(width: size, height: size),
-            tooltip: cx(context, 'Decrease quantity'),
+            constraints: touchTarget,
+            tooltip: cx(context, 'Decrease quantity of {product}', {
+              'product': productName,
+            }),
             onPressed: onRemove,
             icon: const Icon(Icons.remove, size: 18),
           ),
-          SizedBox(
-            width: 24,
-            child: Text(
-              '$quantity',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+          Semantics(
+            label: cx(context, 'Quantity {count}', {'count': quantity}),
+            excludeSemantics: true,
+            liveRegion: true,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 24),
+              child: Text(
+                '$quantity',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ),
           IconButton(
-            constraints: BoxConstraints.tightFor(width: size, height: size),
-            tooltip: cx(context, 'Increase quantity'),
+            constraints: touchTarget,
+            tooltip: cx(context, 'Increase quantity of {product}', {
+              'product': productName,
+            }),
             onPressed: onAdd,
             icon: const Icon(Icons.add, size: 18),
           ),

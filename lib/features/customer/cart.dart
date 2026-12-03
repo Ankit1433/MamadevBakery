@@ -130,7 +130,8 @@ class _CartContents extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LayoutBuilder(
-          builder: (context, constraints) => constraints.maxWidth >= 720
+          builder: (context, constraints) =>
+              customerTextAdjustedWidth(context, constraints.maxWidth) >= 720
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -170,74 +171,116 @@ class _CartItem extends ConsumerWidget {
     final controller = ref.read(cartProvider.notifier);
     final unavailable = item == null || item.stock <= 0;
     final shortStock = !unavailable && quantity > item.stock;
+    final photo = SizedBox(
+      height: 64,
+      width: 64,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: BakeryPhoto(item?.image ?? ''),
+      ),
+    );
+    final description = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item?.name ?? cx(context, 'Unavailable product'),
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        if (item != null)
+          Text(
+            cx(context, '{price} each', {'price': money(item.price)}),
+            style: TextStyle(color: mutedColor(context)),
+          ),
+        if (unavailable || shortStock)
+          Text(
+            unavailable
+                ? cx(context, 'Currently unavailable')
+                : cx(context, 'Only {count} available', {'count': item.stock}),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    );
+    final quantityControl = unavailable
+        ? null
+        : QuantityControl(
+            productName: item.name,
+            quantity: quantity,
+            onRemove: () => controller.setQuantity(item, quantity - 1),
+            onAdd: quantity >= orderableQuantity(item)
+                ? null
+                : () => controller.add(item),
+          );
+    final total = item == null
+        ? null
+        : Text(
+            money(item.price * quantity),
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          );
+    final remove = IconButton(
+      tooltip: item == null
+          ? cx(context, 'Remove item')
+          : cx(context, 'Remove {product} from cart', {'product': item.name}),
+      onPressed: onRemove,
+      icon: const Icon(Icons.close, size: 19),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: 64,
-            width: 64,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: BakeryPhoto(item?.image ?? ''),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow =
+              customerTextAdjustedWidth(context, constraints.maxWidth) < 330;
+          const gap = SizedBox(width: 12);
+          if (narrow) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  item?.name ?? cx(context, 'Unavailable product'),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    photo,
+                    gap,
+                    Expanded(child: description),
+                  ],
                 ),
-                if (item != null)
-                  Text(
-                    cx(context, '{price} each', {'price': money(item.price)}),
-                    style: TextStyle(color: mutedColor(context)),
-                  ),
-                if (unavailable || shortStock)
-                  Text(
-                    unavailable
-                        ? cx(context, 'Currently unavailable')
-                        : cx(context, 'Only {count} available', {
-                            'count': item.stock,
-                          }),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                if (item != null && !unavailable) ...[
-                  const SizedBox(height: 5),
-                  QuantityControl(
-                    compact: true,
-                    quantity: quantity,
-                    onRemove: () => controller.setQuantity(item, quantity - 1),
-                    onAdd: quantity >= orderableQuantity(item)
-                        ? null
-                        : () => controller.add(item),
-                  ),
-                ],
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [?quantityControl, ?total, remove],
+                ),
               ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (item != null)
-                Text(
-                  money(item.price * quantity),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+              photo,
+              gap,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    description,
+                    if (quantityControl != null) ...[
+                      const SizedBox(height: 5),
+                      quantityControl,
+                    ],
+                  ],
                 ),
-              IconButton(
-                tooltip: cx(context, 'Remove item'),
-                onPressed: onRemove,
-                icon: const Icon(Icons.close, size: 19),
+              ),
+              gap,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * 0.3,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [?total, remove],
+                ),
               ),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -250,6 +293,7 @@ class SummaryLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Expanded(
         child: Text(
@@ -260,11 +304,14 @@ class SummaryLine extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 12),
-      Text(
-        value,
-        style: TextStyle(
-          color: strong ? null : mutedColor(context),
-          fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+      Flexible(
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: TextStyle(
+            color: strong ? null : mutedColor(context),
+            fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+          ),
         ),
       ),
     ],

@@ -11,6 +11,10 @@ import 'cart_state.dart';
 import 'localization.dart';
 import 'widgets.dart';
 
+bool usesWideCustomerHeader(BuildContext context) =>
+    customerTextAdjustedWidth(context, MediaQuery.sizeOf(context).width) >=
+    customerDesktop;
+
 class CustomerShell extends ConsumerWidget {
   const CustomerShell({super.key, required this.child});
   final Widget child;
@@ -18,7 +22,7 @@ class CustomerShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activePath = GoRouterState.of(context).uri.path;
-    final wide = MediaQuery.sizeOf(context).width >= customerDesktop;
+    final wide = usesWideCustomerHeader(context);
     final count = ref
         .watch(cartProvider)
         .values
@@ -244,33 +248,56 @@ class _Location extends ConsumerWidget {
   const _Location();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => TextButton(
-    onPressed: () => showDeliveryInformation(context),
-    style: TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.location_on_outlined, size: 21),
-        const SizedBox(width: 4),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              cx(context, 'Pickup & delivery areas'),
-              style: TextStyle(fontSize: 11, color: mutedColor(context)),
-            ),
-            Text(
-              ref.watch(storeAddressProvider),
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final address = ref.watch(storeAddressProvider);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 192),
+      child: Tooltip(
+        message: address,
+        excludeFromSemantics: true,
+        child: TextButton(
+          onPressed: () => showDeliveryInformation(context),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.location_on_outlined, size: 21),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cx(context, 'Pickup & delivery areas'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: mutedColor(context),
+                      ),
+                    ),
+                    Text(
+                      address,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(Icons.expand_more, size: 16),
+            ],
+          ),
         ),
-        const SizedBox(width: 4),
-        const Icon(Icons.expand_more, size: 16),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _CartIcon extends StatelessWidget {
@@ -340,6 +367,20 @@ class _SearchFieldState extends State<SearchField> {
         tooltip: cx(context, 'Search'),
         onPressed: () => _submit(_controller.text),
       ),
+      suffixIcon: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _controller,
+        builder: (context, value, _) => value.text.isEmpty
+            ? const SizedBox.shrink()
+            : IconButton(
+                icon: const Icon(Icons.close, size: 21),
+                tooltip: cx(context, 'Clear search'),
+                onPressed: () {
+                  _controller.clear();
+                  _submit('');
+                },
+              ),
+      ),
+      suffixIconConstraints: const BoxConstraints(),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       fillColor: Theme.of(context).scaffoldBackgroundColor,
       border: OutlineInputBorder(
