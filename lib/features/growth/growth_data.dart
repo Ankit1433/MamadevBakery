@@ -12,6 +12,8 @@ const growthFlagLabels = {
   'referrals': 'Customer referrals',
   'recurring_orders': 'Weekly orders',
   'bulk_orders': 'Special-order requests',
+  'personalized_catalogue': 'Personalized recommendations',
+  'birthday_reminders': 'Birthday reminders',
 };
 
 class GrowthFlags {
@@ -31,6 +33,8 @@ class GrowthFlags {
   bool get referrals => this['referrals'];
   bool get recurringOrders => this['recurring_orders'];
   bool get bulkOrders => this['bulk_orders'];
+  bool get personalizedCatalogue => this['personalized_catalogue'];
+  bool get birthdayReminders => this['birthday_reminders'];
   bool get hasCustomerPanel =>
       loyalty || referrals || recurringOrders || bulkOrders;
 }
@@ -60,6 +64,38 @@ final growthFlagsProvider = FutureProvider<GrowthFlags>((ref) async {
   if (client == null) return const GrowthFlags();
   return GrowthFlags.fromJson(growthObject(await client.rpc('growth_flags')));
 });
+
+class GrowthPurchaseSuggestions {
+  const GrowthPurchaseSuggestions({
+    this.frequentIds = const [],
+    this.recommendedIds = const [],
+  });
+
+  factory GrowthPurchaseSuggestions.fromJson(Map<String, dynamic> data) =>
+      GrowthPurchaseSuggestions(
+        frequentIds: _productIds(data['frequent_ids']),
+        recommendedIds: _productIds(data['recommended_ids']),
+      );
+
+  static List<String> _productIds(Object? value) =>
+      value is List ? value.whereType<String>().toList(growable: false) : [];
+
+  final List<String> frequentIds, recommendedIds;
+}
+
+final growthPurchaseSuggestionsProvider =
+    FutureProvider.autoDispose<GrowthPurchaseSuggestions>((ref) async {
+      final client = ref.watch(connectedClientProvider);
+      final user = ref.watch(userProvider).valueOrNull;
+      final enabled =
+          ref.watch(growthFlagsProvider).valueOrNull?.personalizedCatalogue;
+      if (client == null || user == null || user.isAdmin || enabled != true) {
+        return const GrowthPurchaseSuggestions();
+      }
+      return GrowthPurchaseSuggestions.fromJson(
+        growthObject(await client.rpc('growth_purchase_suggestions')),
+      );
+    });
 
 final growthSlotsProvider = FutureProvider.autoDispose
     .family<List<GrowthSlot>, String>((ref, zoneId) async {
