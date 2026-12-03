@@ -11,6 +11,7 @@
 
 - [ ] Back up staging and production before schema changes. Run all migrations against a restored copy and perform the recovery drill.
 - [ ] Configure hosted Auth site and redirect URLs, email delivery and account recovery. Verify confirmation and unauthorised admin access from separate browser sessions.
+- [ ] Review the staging migration plan against the project’s applied history. Keep staging credentials scoped to the `staging` environment and verify the public catalogue and order-isolation checks after applying.
 - [ ] Supply the public HTTPS project URL and publishable client key to the app. Require a connected backend for a production build. Store private keys only in their provider's server secret store.
 - [ ] Create staff identities individually and grant the approved staff role from the database administration interface.
 - [ ] Verify the storefront's accepting-orders switch, product and expiry data, delivery fees, minimums, society slots and promotion flags.
@@ -40,6 +41,7 @@
 
 - [ ] Verify the production frontend manifest, HTTPS redirects, security headers, checkout page, scheduled functions and connection to the correct backend.
 - [ ] Set backup retention, error and queue alerts, and the named operator who can pause checkout or restore service. Verify that a backup can actually be restored.
+- [ ] Record checksums and the source revision for each distributable artifact. Verify the preceding compatible app and function revision can be restored.
 - [ ] Review unresolved feature and verification entries in the implementation tracker. Enable only the features that passed staging acceptance.
 - [ ] Obtain explicit approval for the public launch and any charge or live transaction.
 

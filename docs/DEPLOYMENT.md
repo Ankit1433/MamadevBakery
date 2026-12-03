@@ -25,6 +25,32 @@ scripts/qa/web-budget.sh
 
 The web build script validates the backend pair and rejects a secret/service-role key before writing the release. For a demo build, leave the backend pair empty and set `REQUIRE_CONNECTED_BACKEND=false`.
 
+## Roll out to the existing Supabase staging project
+
+Keep the existing staging project reference and take a recoverable backup. Its first 14 migration versions are already recorded. Check the target project and pending versions before applying the incremental migrations. Apply from the reviewed `work` revision and omit `--include-seed` so existing products, stock and orders are preserved.
+
+```sh
+supabase login
+supabase link --project-ref "$SUPABASE_PROJECT_REF"
+supabase migration list --linked
+supabase db push --linked --dry-run
+supabase db push --linked
+supabase functions deploy razorpay-checkout --use-api
+supabase functions deploy razorpay-webhook --use-api
+supabase functions deploy bakery-notifications --use-api
+deploy/staging_smoke.sh
+```
+
+Export `SUPABASE_PROJECT_REF` and the staging `SUPABASE_PUBLISHABLE_KEY` for the smoke script. It reads storefront settings, checks that anonymous catalogue responses omit supplier cost, and confirms anonymous access to orders is denied. Use test customer and staff accounts to verify sign-in, placing and updating cash orders, and inventory changes after the rollout. Leave Razorpay and push flags off until the related provider checks pass.
+
+For GitHub Actions, create a `staging` environment, restrict it to `work`, and configure environment approval if your plan supports it. Add environment variables `SUPABASE_STAGING_PROJECT_REF` and `SUPABASE_PUBLISHABLE_KEY`, and environment secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`. Run **Supabase staging rollout** in `plan` mode before using `apply`. The workflow requires backup confirmation for `apply` and runs only when dispatched. Keep these credentials in the environment, using an account authorised for the target project and revoking access when it is no longer needed.
+
+### Auth and staff setup
+
+In Supabase **Authentication → URL Configuration**, set the Site URL to the exact HTTPS staging storefront origin and allow only the exact URLs used for confirmation and recovery. Keep localhost in the separate local project. Use a domain and SMTP sender you control before inviting real customers. Test sign-up, confirmation and subsequent sign-in on each target platform. For a private cash-checkout test before SMTP is configured, create a disposable confirmed account in **Authentication → Users**.
+
+For staff access, first confirm the staff identity in Auth, then grant its role from the database administration console using the exact confirmed email or user ID. Verify the account can open the staff console and that an ordinary customer is denied from a separate session. [Staff role setup](../supabase/README.md#local-supabase)
+
 ## Docker Web
 
 The Flutter artifact is architecture-independent. The prebuilt target packages that artifact with unprivileged Nginx. Build this target on an existing Oracle Ampere ARM64 or AMD64 VM, or use Buildx on a development machine to build the desired runtime architecture.
@@ -146,3 +172,7 @@ Use Xcode Organizer or Transporter to upload to App Store Connect. Use TestFligh
 ## Changes and rollback
 
 Run the [verification commands](QA.md) against staging and take a [recoverable backup](RECOVERY.md) before changing the data schema, integration flags, or live app. Validate `/healthz`, the customer and staff routes, at least one cash pickup, and price and stock changes before routing traffic to the new revision. Restore the preceding web artifact only when it remains compatible with the active database schema.
+
+Record the source revision, client flags, applied migration versions and Edge Function revisions with each rollout. If a release is faulty, pause customer checkout in **Store settings** and pause the affected scheduler jobs if needed. Restore the preceding compatible app or Edge Function artifact. Prefer a corrective database migration for an additive rollout. Restore a backup only after assessing and reconciling any newer orders, payments and customer changes.
+
+For monitoring, configure an HTTPS check against `/healthz` and run the read-only smoke script against staging after releases. Review Supabase Auth, PostgREST and Edge Function logs for matching time windows and request IDs. Track failed payment reconciliation, scheduler failures and pending notification retries. Keep addresses, phone numbers, payment details, tokens and provider signatures out of alerts and issue reports. Assign one staff contact to receive alerts and record who can pause and restore the service.

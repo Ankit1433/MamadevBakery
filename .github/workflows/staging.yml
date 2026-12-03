@@ -1,0 +1,71 @@
+name: Supabase staging rollout
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Inspect pending database migrations or apply them to staging
+        type: choice
+        options:
+          - plan
+          - apply
+        default: plan
+      backup_verified:
+        description: A recoverable staging backup is available
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-staging-rollout
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/work'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 2.95.3
+          github-token: ${{ github.token }}
+      - name: Inspect pending migrations
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_STAGING_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SUPABASE_PROJECT_REF" =~ ^[a-z0-9]{20}$ || -z "$SUPABASE_ACCESS_TOKEN" || -z "$SUPABASE_DB_PASSWORD" ]]; then
+            echo 'Configure the staging environment project reference and CLI credentials.' >&2
+            exit 1
+          fi
+          supabase link --project-ref "$SUPABASE_PROJECT_REF" --yes
+          supabase migration list --linked
+          supabase db push --linked --dry-run --yes
+      - name: Apply migrations and deploy functions
+        if: inputs.operation == 'apply'
+        env:
+          BACKUP_VERIFIED: ${{ inputs.backup_verified }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_STAGING_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ "$BACKUP_VERIFIED" != true || -z "$SUPABASE_PUBLISHABLE_KEY" ]]; then
+            echo 'Verify staging backup and configure its publishable key before applying.' >&2
+            exit 1
+          fi
+          supabase db push --linked --yes
+          for function in razorpay-checkout razorpay-webhook bakery-notifications; do
+            supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --use-api
+          done
+          deploy/staging_smoke.sh

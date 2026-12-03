@@ -59,6 +59,12 @@ jobs:
           flutter drive --no-pub -d web-server --headless --no-web-resources-cdn \
             --chrome-binary="$CHROME" --driver=integration_test/driver.dart \
             --target=integration_test/storefront_flow_test.dart
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bakery-web-demo-${{ github.sha }}
+          path: build/web/
+          if-no-files-found: error
+          retention-days: 14
 
   database:
     name: PostgreSQL migrations and recovery
@@ -68,7 +74,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - run: scripts/qa/db-docker.sh --verify-restore
+      - run: scripts/qa/db-docker.sh --verify-api --verify-restore
 
   edge:
     name: Edge Function tests
