@@ -286,8 +286,16 @@ returns jsonb language sql stable set search_path = '' as $$
     where r.settlement = 'manual' and r.created_at >= p_day::timestamp at time zone 'Asia/Kolkata'
       and r.created_at < (p_day + 1)::timestamp at time zone 'Asia/Kolkata'
   )
-  select figures || jsonb_build_object('cash_refunds', (figures ->> 'cash_refunds')::bigint + returned.cash,
-    'upi_item_refunds', returned.upi, 'card_item_refunds', returned.card) from base cross join returned;
+  select figures || to_jsonb(account_sales) || jsonb_build_object(
+    'cash_refunds', (figures ->> 'cash_refunds')::bigint + returned.cash,
+    'upi_item_refunds', returned.upi, 'card_item_refunds', returned.card)
+  from base cross join returned cross join lateral (
+    select coalesce(sum(t.paid_without_cash) filter (where t.method = 'udhar'),0) as counter_udhar,
+      coalesce(sum(t.paid_without_cash) filter (where t.method = 'store_credit'),0) as counter_store_credit
+    from bakery_private.counter_retail_tenders t join public.payments p on p.order_id = t.order_id
+    where p.paid_at >= p_day::timestamp at time zone 'Asia/Kolkata'
+      and p.paid_at < (p_day + 1)::timestamp at time zone 'Asia/Kolkata'
+  ) account_sales;
 $$;
 
 revoke all on function bakery_private.guard_legacy_counter_refund(),
@@ -296,7 +304,8 @@ revoke all on function bakery_private.guard_legacy_counter_refund(),
   public.get_counter_item_returns(uuid), public.record_counter_item_return(uuid,uuid,jsonb,text,jsonb,uuid,bigint,bigint),
   public.preview_counter_item_return(uuid,jsonb), public.retail_counter_features() from public, anon, authenticated, service_role;
 grant execute on function public.get_counter_item_returns(uuid),
-  public.record_counter_item_return(uuid,uuid,jsonb,text,jsonb,uuid,bigint,bigint), public.retail_counter_features() to authenticated;
+  public.record_counter_item_return(uuid,uuid,jsonb,text,jsonb,uuid,bigint,bigint),
+  public.preview_counter_item_return(uuid,jsonb), public.retail_counter_features() to authenticated;
 
 insert into public.store_settings (key,value) values ('retail_counter','false'::jsonb) on conflict do nothing;
 
