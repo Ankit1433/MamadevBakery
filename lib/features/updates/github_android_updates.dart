@@ -20,7 +20,18 @@ final _manifest = Uri.https(
   '$_repositoryPath/android-updates/update.json',
 );
 final _revisionPattern = RegExp(r'^[a-f0-9]{40}$');
-final _versionPattern = RegExp(r'^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$');
+final _versionPattern = RegExp(
+  r'^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$',
+);
+
+int? _versionNumber(String? value) {
+  if (value == null) return null;
+  final parts = _versionPattern.firstMatch(value);
+  if (parts == null || parts.end != value.length) return null;
+  return int.parse(parts[1]!) * 1000000 +
+      int.parse(parts[2]!) * 1000 +
+      int.parse(parts[3]!);
+}
 
 class AndroidUpdate {
   const AndroidUpdate._(this.versionName, this.apk);
@@ -28,7 +39,11 @@ class AndroidUpdate {
   final String versionName;
   final Uri apk;
 
-  static AndroidUpdate? fromManifest(Object? value, int installedBuild) {
+  static AndroidUpdate? fromManifest(
+    Object? value,
+    int installedBuild, {
+    String? installedVersionName,
+  }) {
     if (value is! Map || value['packageId'] != _packageId) return null;
     final build = value['versionCode'];
     final version = value['versionName'];
@@ -38,9 +53,15 @@ class AndroidUpdate {
         build <= installedBuild ||
         build > 2100000000 ||
         version is! String ||
-        !_versionPattern.hasMatch(version) ||
         revision is! String ||
-        !_revisionPattern.hasMatch(revision)) {
+        revision.length != 40 ||
+        !_revisionPattern.hasMatch(revision) ||
+        revision == '0000000000000000000000000000000000000000') {
+      return null;
+    }
+    final offeredVersion = _versionNumber(version);
+    if (offeredVersion == null ||
+        offeredVersion < (_versionNumber(installedVersionName) ?? 0)) {
       return null;
     }
     final apk = Uri.https(
@@ -65,16 +86,33 @@ class GitHubAndroidUpdates {
     _checked = true;
     HttpClient? client;
     try {
-      final build = await _platform.invokeMethod<int>('installedArm64Build');
-      if (build == null) return null;
+      final installation = await _installedApp().timeout(_timeout);
+      final build = installation?['versionCode'];
+      final versionName = installation?['versionName'];
+      if (build is! int) return null;
       client = HttpClient()..connectionTimeout = _timeout;
       final manifest = await _readManifest(client).timeout(_timeout);
-      return AndroidUpdate.fromManifest(manifest, build);
+      return AndroidUpdate.fromManifest(
+        manifest,
+        build,
+        installedVersionName: versionName is String ? versionName : null,
+      );
     } catch (_) {
       // Network and provider failures must never block the storefront.
       return null;
     } finally {
       client?.close(force: true);
+    }
+  }
+
+  Future<Map<String, Object?>?> _installedApp() async {
+    try {
+      return await _platform.invokeMapMethod<String, Object?>(
+        'installedArm64App',
+      );
+    } on MissingPluginException {
+      final build = await _platform.invokeMethod<int>('installedArm64Build');
+      return build == null ? null : {'versionCode': build};
     }
   }
 

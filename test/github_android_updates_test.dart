@@ -36,6 +36,10 @@ void main() {
         {'versionCode': '3'},
         {'versionCode': 2200000000},
         {'versionName': '1.1/other'},
+        {'versionName': '1.01.1'},
+        {'versionName': '1.1.1\n'},
+        {'revision': '$_revision\n'},
+        {'revision': '0000000000000000000000000000000000000000'},
         {'revision': '../other'},
         {'revision': 'https://example.com/other.apk'},
       ]) {
@@ -45,6 +49,28 @@ void main() {
         );
       }
       expect(AndroidUpdate.fromManifest(null, 2), isNull);
+    },
+  );
+
+  test(
+    'rejects an apparent version downgrade and accepts a rebuilt version',
+    () {
+      expect(
+        AndroidUpdate.fromManifest(_manifest, 2, installedVersionName: '1.2.0'),
+        isNull,
+      );
+      expect(
+        AndroidUpdate.fromManifest(_manifest, 2, installedVersionName: '1.1.1'),
+        isNotNull,
+      );
+      expect(
+        AndroidUpdate.fromManifest(
+          {..._manifest, 'versionName': '1.10.0'},
+          2,
+          installedVersionName: '1.9.9',
+        ),
+        isNotNull,
+      );
     },
   );
 

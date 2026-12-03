@@ -14,10 +14,10 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             "in.smartbakery.smart_bakery/updates",
         ).setMethodCallHandler { call, result ->
-            if (call.method == "installedArm64Build") {
-                result.success(installedArm64Build())
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "installedArm64Build" -> result.success(installedArm64App()?.get("versionCode"))
+                "installedArm64App" -> result.success(installedArm64App())
+                else -> result.notImplemented()
             }
         }
         MethodChannel(
@@ -53,10 +53,11 @@ class MainActivity : FlutterActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun installedArm64Build(): Int? {
+    private fun installedArm64App(): Map<String, Any?>? {
         if (packageName != "in.smartbakery.smart_bakery" ||
             "arm64-v8a" !in Build.SUPPORTED_ABIS
         ) return null
-        return packageManager.getPackageInfo(packageName, 0).versionCode
+        val app = packageManager.getPackageInfo(packageName, 0)
+        return mapOf("versionCode" to app.versionCode, "versionName" to app.versionName)
     }
 }
