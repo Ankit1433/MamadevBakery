@@ -665,4 +665,22 @@ const customerTranslations = <String, (String, String)>{
   'Next order on {date}': ('આગામી ઓર્ડર {date} પર', 'अगला ऑर्डर {date} को'),
   'First order on {date}': ('પ્રથમ ઓર્ડર {date} પર', 'पहला ऑर्डर {date} को'),
   'Quantity {count}': ('જથ્થો {count}', 'मात्रा {count}'),
+  'Could not reach the bakery. Check your connection and retry.': (
+    'બેકરી સાથે જોડાણ થઈ શક્યું નથી. જોડાણ તપાસો અને ફરી પ્રયત્ન કરો.',
+    'बेकरी से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।',
+  ),
+  'The bakery is taking longer than usual to respond.': (
+    'બેકરી તરફથી જવાબ આવવામાં સામાન્ય કરતાં વધુ સમય લાગી રહ્યો છે.',
+    'बेकरी से जवाब आने में सामान्य से अधिक समय लग रहा है।',
+  ),
+  'This page is unavailable': ('આ પેજ ઉપલબ્ધ નથી', 'यह पेज उपलब्ध नहीं है'),
+  'Back to the bakery': ('બેકરી પર પાછા જાઓ', 'बेकरी पर वापस जाएँ'),
+  'Retry loading offers and rewards': (
+    'ઑફરો અને ઇનામો ફરી લોડ કરો',
+    'ऑफ़र और इनाम फिर लोड करें',
+  ),
+  'Retry opening staff tools': (
+    'સ્ટાફનાં સાધનો ફરી ખોલો',
+    'स्टाफ़ के टूल फिर खोलें',
+  ),
 };

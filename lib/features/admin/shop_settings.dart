@@ -299,7 +299,10 @@ class _ProductImportState extends State<_ProductImport> {
   }
 }
 
-List<_OpsRow> _parseImport(String source) {
+List<_OpsRow> _parseImport(String source) =>
+    _catalogueRows(_readImportCsv(source));
+
+List<List<String>> _readImportCsv(String source) {
   final input = source.startsWith('\uFEFF') ? source.substring(1) : source;
   final records = <List<String>>[];
   var record = <String>[];
@@ -356,7 +359,7 @@ List<_OpsRow> _parseImport(String source) {
     throw const FormatException('The CSV has an unfinished quoted field.');
   }
   if (record.isNotEmpty || value.isNotEmpty || closingQuote) addRecord();
-  return _catalogueRows(records);
+  return records;
 }
 
 List<_OpsRow> _catalogueRows(List<List<String>> records) {

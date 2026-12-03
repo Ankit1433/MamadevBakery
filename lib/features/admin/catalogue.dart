@@ -82,6 +82,34 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     if (saved == true && mounted) _refreshProducts(ref);
   }
 
+  Future<void> _openingStock(SupabaseClient client) async {
+    final request = _OperationRequestId();
+    final saved = await _showAdminDialog<bool>(
+      context: context,
+      builder: (_) => _OpeningStockImport(
+        copy: widget.copy,
+        submit: (rows, preview) async {
+          try {
+            await client.rpc(
+              'import_shop_opening_stock',
+              params: {
+                'p_request_id': request.forData({'rows': rows}),
+                'p_rows': rows,
+                'p_preview': preview,
+              },
+            );
+          } on PostgrestException catch (error) {
+            if (error.code != 'PGRST202' && error.code != '42883') rethrow;
+            throw BakeryException(
+              widget.copy('Opening stock import requires a database update.'),
+            );
+          }
+        },
+      ),
+    );
+    if (saved == true && mounted) _refreshProducts(ref);
+  }
+
   Future<void> _history(Product product) => _showAdminDialog<void>(
     context: context,
     builder: (_) => _StockHistory(product: product, copy: widget.copy),
@@ -177,6 +205,12 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
           ),
           actions: [
             if (inventory && client != null)
+              FilledButton.icon(
+                onPressed: () => _openingStock(client),
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text(copy('Import opening stock')),
+              ),
+            if (inventory && client != null)
               OutlinedButton.icon(
                 onPressed: () => _showAdminDialog<void>(
                   context: context,
@@ -221,6 +255,7 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
             ],
           ],
         ),
+        if (inventory) _OwnerHelp.inventory(copy),
         if (!inventory)
           _Read(
             value: categories,
@@ -229,6 +264,7 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
             builder: (values) => _Panel(
               padding: EdgeInsets.zero,
               child: ExpansionTile(
+                key: const PageStorageKey('staff-catalogue-categories'),
                 title: Text(copy('Categories')),
                 shape: const Border(),
                 collapsedShape: const Border(),
@@ -539,11 +575,14 @@ class _AdminFormState extends State<_AdminForm> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: field,
                   ),
-                if (_error != null)
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                if (_error case final error?)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
               ],
@@ -559,10 +598,7 @@ class _AdminFormState extends State<_AdminForm> {
         FilledButton(
           onPressed: _saving ? null : _save,
           child: _saving
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? Semantics(liveRegion: true, child: Text(widget.copy('Saving…')))
               : Text(widget.copy(widget.saveLabel)),
         ),
       ],
@@ -1235,3 +1271,179 @@ TextFormField _paiseInput(
       ? copy('Enter a valid amount with up to two decimals.')
       : null,
 );
+
+const _openingStockHeader = 'barcode,quantity,expiry_date';
+
+class _OpeningStockImport extends StatefulWidget {
+  const _OpeningStockImport({required this.copy, required this.submit});
+
+  final _Copy copy;
+  final Future<void> Function(List<_OpsRow> rows, bool preview) submit;
+
+  @override
+  State<_OpeningStockImport> createState() => _OpeningStockImportState();
+}
+
+class _OpeningStockImportState extends State<_OpeningStockImport> {
+  List<_OpsRow> _rows = [];
+  bool _checking = false;
+  String? _error;
+
+  Future<void> _choose() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    try {
+      final files = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['csv'],
+        withData: true,
+      );
+      if (files == null || !mounted) return;
+      final bytes = files.files.single.bytes;
+      if (bytes == null || bytes.length > 25000) {
+        throw FormatException(widget.copy('Choose a stock CSV up to 25 KB.'));
+      }
+      final rows = _parseOpeningStock(utf8.decode(bytes), widget.copy);
+      await widget.submit(rows, true);
+      if (!mounted) return;
+      setState(() {
+        _rows = rows;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _rows = [];
+        _error = error is FormatException
+            ? error.message.toString()
+            : error.toString();
+      });
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    return _AdminForm(
+      title: copy('Import opening stock'),
+      copy: copy,
+      onSave: () {
+        if (_checking || _rows.isEmpty) {
+          throw BakeryException(
+            copy('Choose and preview a valid stock CSV first.'),
+          );
+        }
+        return widget.submit(_rows, false);
+      },
+      fields: [
+        Text(
+          copy(
+            'Count each new product before entering its opening stock. Use stock adjustments for products with an existing history.',
+          ),
+        ),
+        Text(
+          copy(
+            'Use catalogue barcodes and whole quantities in the product’s base unit. An optional expiry date uses YYYY-MM-DD in Surat time.',
+          ),
+        ),
+        SelectableText(_openingStockHeader),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _checking ? null : _choose,
+              icon: const Icon(Icons.upload_file_outlined),
+              label: Text(
+                copy(_checking ? 'Checking stock file…' : 'Choose CSV'),
+              ),
+            ),
+            TextButton(
+              onPressed: () => _perform(
+                context,
+                () => Clipboard.setData(
+                  const ClipboardData(
+                    text: '$_openingStockHeader\n8901234567890,12,\n',
+                  ),
+                ),
+              ),
+              child: Text(copy('Copy CSV sample')),
+            ),
+          ],
+        ),
+        if (_error case final error?)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (_rows.isNotEmpty)
+          ExpansionTile(
+            title: Text('${copy('Validated stock rows')} (${_rows.length})'),
+            initiallyExpanded: _rows.length <= 5,
+            childrenPadding: const EdgeInsets.only(bottom: 10),
+            children: [
+              for (final row in _rows)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    '${row['barcode']} · ${row['quantity']} ${copy('Units')}${row['expiry_date'] == null ? '' : " · ${row['expiry_date']}"}',
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+List<_OpsRow> _parseOpeningStock(String source, _Copy copy) {
+  final records = _readImportCsv(source);
+  if (records.length < 2 ||
+      records.first.join(',') != _openingStockHeader ||
+      records.first.length != 3) {
+    throw FormatException(
+      copy('Use the sample header and include at least one stock row.'),
+    );
+  }
+  final rows = <_OpsRow>[];
+  final barcodes = <String>{};
+  final barcodePattern = RegExp(r'^[0-9A-Za-z][0-9A-Za-z._-]{1,79}$');
+  final expiryPattern = RegExp(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+  for (final (index, row) in records.skip(1).indexed) {
+    final rowNumber = index + 2;
+    if (row.length != 3) {
+      throw FormatException(
+        '${copy('Use three columns in each stock row.')} (${copy('Row')} $rowNumber)',
+      );
+    }
+    final [barcode, quantityText, expiry] = row
+        .map((cell) => cell.trim())
+        .toList();
+    final quantity = int.tryParse(quantityText);
+    final expiryDate = DateTime.tryParse(expiry);
+    if (!barcodePattern.hasMatch(barcode) ||
+        !barcodes.add(barcode) ||
+        quantity == null ||
+        !RegExp(r'^[0-9]{1,6}$').hasMatch(quantityText) ||
+        quantity < 1 ||
+        (expiry.isNotEmpty &&
+            (!expiryPattern.hasMatch(expiry) ||
+                expiryDate == null ||
+                _isoDay(expiryDate) != expiry))) {
+      throw FormatException(
+        '${copy('Check the barcode, quantity and expiry date. Use each barcode once.')} (${copy('Row')} $rowNumber)',
+      );
+    }
+    rows.add({
+      'barcode': barcode,
+      'quantity': quantity,
+      if (expiry.isNotEmpty) 'expiry_date': expiry,
+    });
+  }
+  return rows;
+}

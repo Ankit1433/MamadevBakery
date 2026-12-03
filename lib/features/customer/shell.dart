@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +24,7 @@ class CustomerShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activePath = GoRouterState.of(context).uri.path;
+    final storefront = ref.watch(storefrontProvider);
     final wide = usesWideCustomerHeader(context);
     final count = ref
         .watch(cartProvider)
@@ -69,6 +72,12 @@ class CustomerShell extends ConsumerWidget {
             bottom: false,
             child: _Header(wide: wide, count: count, activePath: activePath),
           ),
+          if (ref.watch(connectedClientProvider) != null)
+            _StoreConnectionNotice(
+              connecting: storefront.isLoading,
+              unavailable: storefront.hasError && !storefront.isLoading,
+              retry: () => ref.invalidate(storefrontProvider),
+            ),
           Expanded(
             // Route barriers only block semantics inside the nested navigator.
             child: Semantics(
@@ -449,3 +458,81 @@ Future<void> showDeliveryInformation(BuildContext context) => showDialog<void>(
     },
   ),
 );
+
+class _StoreConnectionNotice extends StatefulWidget {
+  const _StoreConnectionNotice({
+    required this.connecting,
+    required this.unavailable,
+    required this.retry,
+  });
+
+  final bool connecting;
+  final bool unavailable;
+  final VoidCallback retry;
+
+  @override
+  State<_StoreConnectionNotice> createState() => _StoreConnectionNoticeState();
+}
+
+class _StoreConnectionNoticeState extends State<_StoreConnectionNotice> {
+  Timer? _timer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _track();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StoreConnectionNotice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.connecting != oldWidget.connecting) _track();
+  }
+
+  void _track() {
+    _timer?.cancel();
+    _slow = false;
+    if (widget.connecting) {
+      _timer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => _slow = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.unavailable && !_slow) return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
+    final message = cx(
+      context,
+      widget.unavailable
+          ? 'Could not reach the bakery. Check your connection and retry.'
+          : 'The bakery is taking longer than usual to respond.',
+    );
+    return Material(
+      color: colors.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          children: [
+            Icon(widget.unavailable ? Icons.cloud_off_outlined : Icons.sync),
+            const SizedBox(width: 10),
+            Expanded(child: Semantics(liveRegion: true, child: Text(message))),
+            if (widget.unavailable)
+              TextButton(
+                onPressed: widget.retry,
+                child: Text(cx(context, 'Try again')),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

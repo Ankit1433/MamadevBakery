@@ -22,15 +22,21 @@ class _Dashboard extends ConsumerWidget {
           subtitle:
               '${_dateLabel(current)} · ${ref.watch(storeAddressProvider)}',
         ),
+        _OwnerActionPanel(copy: copy, onSelect: onSelect),
+        if (ref.watch(userProvider).valueOrNull case final staff?)
+          _OwnerSetup(
+            key: ValueKey(staff.id),
+            staffId: staff.id,
+            copy: copy,
+            onSelect: onSelect,
+          ),
+        const SizedBox(height: 16),
         _Read(
           value: ref.watch(adminOrdersProvider),
           retry: () => ref.invalidate(adminOrdersProvider),
           copy: copy,
           builder: (orders) {
             final today = _storeDay(current);
-            final todayOrders = orders
-                .where((order) => _storeDay(order.createdAt) == today)
-                .toList();
             final sales = orders
                 .where(
                   (order) =>
@@ -55,12 +61,6 @@ class _Dashboard extends ConsumerWidget {
                       const Color(0xFFF9DCCA),
                     ),
                     (
-                      copy('Today’s orders'),
-                      todayOrders.length.toString(),
-                      Icons.receipt_long_outlined,
-                      const Color(0xFFF3E4CB),
-                    ),
-                    (
                       copy('Pending orders'),
                       orders.where(_isOpen).length.toString(),
                       Icons.schedule,
@@ -72,29 +72,7 @@ class _Dashboard extends ConsumerWidget {
                       Icons.task_alt,
                       const Color(0xFFDDE9D9),
                     ),
-                    (
-                      copy('Estimated gross profit'),
-                      money(summary.grossProfit),
-                      Icons.trending_up,
-                      const Color(0xFFE8DFF0),
-                    ),
                   ],
-                ),
-                const SizedBox(height: 18),
-                _TwoPanels(
-                  leftWeight: 3,
-                  rightWeight: 2,
-                  left: _WeeklyChart(orders: orders, today: today, copy: copy),
-                  right: _BestSellers(
-                    sales: orders.where(
-                      (order) =>
-                          _isSale(order) &&
-                          !_storeDay(
-                            _completedAt(order),
-                          ).isBefore(today.subtract(const Duration(days: 6))),
-                    ),
-                    copy: copy,
-                  ),
                 ),
                 const SizedBox(height: 18),
                 _TwoPanels(
@@ -138,6 +116,32 @@ class _Dashboard extends ConsumerWidget {
                     copy: copy,
                     today: today,
                     onTap: () => onSelect(_Section.inventory),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _TwoPanels(
+                  leftWeight: 3,
+                  rightWeight: 2,
+                  left: _Panel(
+                    padding: EdgeInsets.zero,
+                    child: ExpansionTile(
+                      key: const PageStorageKey('owner-sales-details'),
+                      title: Text(copy('Sales details')),
+                      childrenPadding: const EdgeInsets.all(12),
+                      children: [
+                        _WeeklyChart(orders: orders, today: today, copy: copy),
+                      ],
+                    ),
+                  ),
+                  right: _BestSellers(
+                    sales: orders.where(
+                      (order) =>
+                          _isSale(order) &&
+                          !_storeDay(
+                            _completedAt(order),
+                          ).isBefore(today.subtract(const Duration(days: 6))),
+                    ),
+                    copy: copy,
                   ),
                 ),
               ],
@@ -504,5 +508,214 @@ class _StockAlerts extends ConsumerWidget {
         ),
       );
     },
+  );
+}
+
+class _OwnerActionPanel extends StatelessWidget {
+  const _OwnerActionPanel({required this.copy, required this.onSelect});
+
+  final _Copy copy;
+  final ValueChanged<_Section> onSelect;
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _PanelTitle(copy('Daily tasks')),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: () => onSelect(_Section.counter),
+              icon: Icon(_Section.counter.icon),
+              label: Text(copy('Start a counter sale')),
+            ),
+            for (final section in [
+              _Section.orders,
+              _Section.inventory,
+              _Section.cashClose,
+            ])
+              OutlinedButton.icon(
+                onPressed: () => onSelect(section),
+                icon: Icon(section.icon),
+                label: Text(copy(section.label)),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _OwnerSetup extends StatefulWidget {
+  const _OwnerSetup({
+    required this.staffId,
+    required this.copy,
+    required this.onSelect,
+    super.key,
+  });
+
+  final String staffId;
+  final _Copy copy;
+  final ValueChanged<_Section> onSelect;
+
+  @override
+  State<_OwnerSetup> createState() => _OwnerSetupState();
+}
+
+class _OwnerSetupState extends State<_OwnerSetup> {
+  static const _steps = [
+    (
+      _Section.settings,
+      'Review shop details',
+      'Check the bakery name, pickup address, WhatsApp number and hours.',
+    ),
+    (
+      _Section.products,
+      'Build the catalogue',
+      'Add categories, then add products or import a CSV or XLSX file with names, barcodes and prices.',
+    ),
+    (
+      _Section.inventory,
+      'Count opening stock',
+      'Count new products in their base units. Use Import opening stock for a CSV or Adjust stock for one product.',
+    ),
+    (
+      _Section.delivery,
+      'Review pickup and delivery',
+      'Check the pickup address and set delivery areas, minimums and fees if you deliver.',
+    ),
+    (
+      _Section.cashClose,
+      'Practice closing the till',
+      'Review starting cash, expected cash and counted cash with your staff.',
+    ),
+  ];
+
+  Set<String> _reviewed = {};
+  bool _changed = false;
+  Future<void> _writes = Future.value();
+
+  String get _key => 'bakery.staff.setup.v1.${widget.staffId}';
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    try {
+      final values = await SharedPreferencesAsync().getStringList(_key);
+      if (mounted && !_changed && values != null) {
+        setState(() => _reviewed = values.toSet());
+      }
+    } catch (_) {
+      // The setup guide can still be used in the current session.
+    }
+  }
+
+  void _review(_Section section, bool reviewed) {
+    setState(() {
+      _changed = true;
+      if (reviewed) {
+        _reviewed.add(section.name);
+      } else {
+        _reviewed.remove(section.name);
+      }
+    });
+    final values = _reviewed.toList();
+    final key = _key;
+    _writes = _writes.then((_) async {
+      try {
+        await SharedPreferencesAsync().setStringList(key, values);
+      } catch (_) {
+        // The displayed review still applies for the current session.
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    final done = _steps
+        .where((step) => _reviewed.contains(step.$1.name))
+        .length;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: _Panel(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          key: const PageStorageKey('owner-shop-setup'),
+          title: Text(copy('Shop setup')),
+          subtitle: Text('$done / ${_steps.length} ${copy('steps reviewed')}'),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          children: [
+            for (final (section, title, detail) in _steps) ...[
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(copy(title)),
+                subtitle: Text(copy(detail)),
+                value: _reviewed.contains(section.name),
+                onChanged: (value) => _review(section, value == true),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: () => widget.onSelect(section),
+                  child: Text(copy(section.label)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OwnerHelp extends StatelessWidget {
+  const _OwnerHelp.inventory(this.copy)
+    : title = 'How to record inventory',
+      details = const [
+        'Use opening stock before the first sale or purchase. Use Adjust stock for a correction, and a purchase receipt for a delivery from a supplier.',
+        'Review physical counts by batch. Stock alerts identify low quantities and batches close to expiry.',
+      ];
+
+  const _OwnerHelp.accounting(this.copy)
+    : title = 'How to record shop transactions',
+      details = const [
+        'Record supplier payments against invoices. Record customer repayments against the approved Udhar account.',
+        'Reverse an incorrect entry to preserve the ledger. Compare drawer cash with the cash close report at the end of the day.',
+      ];
+
+  final _Copy copy;
+  final String title;
+  final List<String> details;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: _Panel(
+      padding: EdgeInsets.zero,
+      child: ExpansionTile(
+        key: PageStorageKey(title),
+        leading: const Icon(Icons.help_outline),
+        title: Text(copy(title)),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final detail in details)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(copy(detail)),
+            ),
+        ],
+      ),
+    ),
   );
 }
