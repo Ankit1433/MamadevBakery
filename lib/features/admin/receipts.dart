@@ -25,8 +25,14 @@ class _ReceiptButtonState extends ConsumerState<_ReceiptButton> {
     final name = ref.read(storeNameProvider);
     final address = ref.read(storeAddressProvider);
     await _perform(context, () async {
+      final retail =
+          order.fulfillment == Fulfillment.counter &&
+              ref.read(_retailCounterEnabled).valueOrNull == true
+          ? await ref.read(_counterSaleTender(order.id).future)
+          : null;
       final bytes = await _receiptPdf(
         order,
+        retail: retail,
         name: name,
         address: address,
         copy: widget.copy,
@@ -58,20 +64,10 @@ Future<Uint8List> _receiptPdf(
   required String name,
   required String address,
   required _Copy copy,
+  Map<String, dynamic>? retail,
 }) async {
-  final files = await Future.wait([
-    rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
-    rootBundle.load('assets/fonts/Roboto-Bold.ttf'),
-    rootBundle.load('assets/fonts/NotoSansGujarati-Regular.ttf'),
-    rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf'),
-  ]);
   final document = pw.Document(title: '$name — ${_orderNumber(order.id)}');
-  final fallback = [pw.Font.ttf(files[2]), pw.Font.ttf(files[3])];
-  final theme = pw.ThemeData.withFont(
-    base: pw.Font.ttf(files[0]),
-    bold: pw.Font.ttf(files[1]),
-    fontFallback: fallback,
-  );
+  final theme = await _receiptTheme();
   final quote = order.quote;
   document.addPage(
     pw.MultiPage(
@@ -96,7 +92,7 @@ Future<Uint8List> _receiptPdf(
           headers: [copy('Product'), copy('Quantity'), copy('Total')],
           data: [
             for (final line in order.lines)
-              [line.name, line.quantity.toString(), money(line.total)],
+              ..._counterReceiptLines(line, retail),
           ],
           headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
           cellAlignments: {
@@ -115,11 +111,59 @@ Future<Uint8List> _receiptPdf(
           style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
         ),
         pw.SizedBox(height: 6),
-        pw.Text('${copy(order.payment.label)} · ${_paymentLabel(order, copy)}'),
+        pw.Text(
+          '${_retailTenderLabel(copy, retail?['tender'] as String? ?? order.payment.label)} · ${_paymentLabel(order, copy)}',
+        ),
+        if (retail?['paid_without_cash'] case final int amount when amount > 0)
+          pw.Text('${copy('Posted to account')} ${money(amount)}'),
       ],
     ),
   );
   return document.save();
+}
+
+List<List<String>> _counterReceiptLines(
+  OrderLine line,
+  Map<String, dynamic>? retail,
+) {
+  final options = _retailRows(
+    retail?['units'],
+  ).where((unit) => unit['product_id'] == line.productId);
+  if (options.isEmpty) {
+    return [
+      [line.name, line.quantity.toString(), money(line.total)],
+    ];
+  }
+  return [
+    for (final unit in options)
+      [
+        if ((unit['label'] as String).isEmpty)
+          line.name
+        else
+          '${line.name} · ${unit['label']}',
+        (unit['quantity'] as int).toString(),
+        money(
+          (unit['quantity'] as int) *
+              (unit['base_quantity'] as int) *
+              line.unitPrice,
+        ),
+      ],
+  ];
+}
+
+Future<pw.ThemeData> _receiptTheme() async {
+  return pw.ThemeData.withFont(
+    base: pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-Regular.ttf')),
+    bold: pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-Bold.ttf')),
+    fontFallback: [
+      pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoSansGujarati-Regular.ttf'),
+      ),
+      pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf'),
+      ),
+    ],
+  );
 }
 
 bool get _canUseCameraScanner =>
@@ -203,10 +247,17 @@ class _CounterPdfMenu extends ConsumerWidget {
         ],
         onSelected: (option) => _perform(context, () async {
           final paper = option.paper;
+          final retail = ref.read(_retailCounterEnabled).valueOrNull == true
+              ? await ref.read(_counterSaleTender(order.id).future)
+              : null;
           final bytes = await posThermalReceipt(
             order,
             ref.read(storeNameProvider),
             paper,
+            paymentDescription: retail == null
+                ? null
+                : _retailTenderLabel(copy, retail['tender'] as String),
+            accountAmount: retail?['paid_without_cash'] as int? ?? 0,
           );
           if (!context.mounted ||
               ref.read(userProvider).valueOrNull?.isAdmin != true) {

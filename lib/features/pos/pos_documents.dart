@@ -73,8 +73,10 @@ Future<Uint8List> posBarcodeLabel(CounterItem product, PosPaper paper) async {
 Future<Uint8List> posThermalReceipt(
   BakeryOrder order,
   String store,
-  PosPaper paper,
-) => _receipt(
+  PosPaper paper, {
+  String? paymentDescription,
+  int accountAmount = 0,
+}) => _receipt(
   store: store,
   title: 'Cash register receipt',
   reference: order.id,
@@ -87,7 +89,8 @@ Future<Uint8List> posThermalReceipt(
   total: order.quote.total,
   annotations: [
     order.createdAt.toLocal().toString(),
-    order.payment.label,
+    paymentDescription ?? order.payment.label,
+    if (accountAmount > 0) 'Posted to account: ${money(accountAmount)}',
     if (order.status == OrderStatus.refunded) 'Refund recorded',
   ],
   paper: paper,
@@ -117,19 +120,36 @@ Future<Uint8List> posCreditNote(
   Map<String, dynamic> note,
   String store,
   PosPaper paper,
-) => _receipt(
-  store: store,
-  title: 'Counter credit note',
-  reference: note['id'] as String,
-  lines: [('Refund for sale ${note['order_id']}', note['amount'] as int)],
-  total: note['amount'] as int,
-  annotations: [
-    DateTime.parse(note['created_at'] as String).toLocal().toString(),
-    note['reason'] as String,
-    'Internal refund record',
-  ],
-  paper: paper,
-);
+) {
+  final lines = note['lines'] as List?;
+  return _receipt(
+    store: store,
+    title: 'Counter credit note',
+    reference: note['id'] as String,
+    lines: [
+      if (lines == null)
+        ('Refund for sale ${note['order_id']}', note['amount'] as int)
+      else
+        for (final line in lines.cast<Map>())
+          ('${line['quantity']} × ${line['name']}', line['amount'] as int),
+    ],
+    total: note['amount'] as int,
+    annotations: [
+      DateTime.parse(note['created_at'] as String).toLocal().toString(),
+      if (lines != null) 'Original sale: ${note['order_id']}',
+      if (note['settlement'] == 'udhar') 'Account settlement: Udhar',
+      if (note['settlement'] == 'store_credit')
+        'Account settlement: store credit',
+      if (note['exchange_order_id'] case final String replacement)
+        'Replacement sale: $replacement',
+      if (note['cash_difference'] case final int difference)
+        '${difference < 0 ? 'Cash refunded' : 'Cash collected'}: ${money(difference.abs())}',
+      note['reason'] as String,
+      'Internal refund record',
+    ],
+    paper: paper,
+  );
+}
 
 Future<Uint8List> _receipt({
   required String store,

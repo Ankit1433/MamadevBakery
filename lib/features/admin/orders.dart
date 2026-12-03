@@ -303,12 +303,18 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
         advancedPosBuild &&
         order.fulfillment == Fulfillment.counter &&
         ref.watch(_advancedPosEnabled).valueOrNull == true;
+    final retailCounter =
+        order.fulfillment == Fulfillment.counter &&
+        ref.watch(_retailCounterEnabled).valueOrNull == true;
     final allowCounterReturn =
-        advancedCounter && order.paid && order.status == OrderStatus.delivered;
+        advancedCounter &&
+        !retailCounter &&
+        order.paid &&
+        order.status == OrderStatus.delivered;
     final statusActions = nextOrderStatuses(order).where(
       (status) =>
           (!awaitingCapture || status == OrderStatus.cancelled) &&
-          (!(onlinePayment || allowCounterReturn) ||
+          (!(onlinePayment || allowCounterReturn || retailCounter) ||
               status != OrderStatus.refunded),
     );
     return PopScope(
@@ -443,6 +449,10 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
                   ],
                 ),
               ],
+              if (retailCounter) ...[
+                const Divider(height: 25),
+                _RetailReturns(order: order, copy: copy),
+              ],
               if (order.history.isNotEmpty) ...[
                 const Divider(height: 25),
                 _PanelTitle(copy('Status history')),
@@ -477,8 +487,10 @@ class _OrderDialogState extends ConsumerState<_OrderDialog> {
             child: Text(copy('Copy order summary')),
           ),
           _ReceiptButton(order: order, copy: copy, enabled: !_busy),
-          if (advancedCounter && !_busy)
+          if ((advancedCounter || retailCounter) && !_busy)
             _CounterPdfMenu(order: order, copy: copy),
+          if (retailCounter && !_busy)
+            _RetailInvoiceButton(orderId: order.id, copy: copy),
           if (advancedCounter && order.status == OrderStatus.refunded && !_busy)
             _CounterCreditNoteButton(id: order.id, copy: copy),
           FilledButton(

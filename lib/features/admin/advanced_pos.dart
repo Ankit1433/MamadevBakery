@@ -50,18 +50,20 @@ class _OfflineCounterFallback extends ConsumerWidget {
         .watch(_offlineCounterCached(_offlineCounterScope(staffId)))
         .valueOrNull;
     if (previousSetup != true) return fallback;
+    final language = ref.watch(customerLocaleProvider).languageCode;
+    final copy = _Copy(language == 'gu', hindi: language == 'hi');
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Back to shop',
+          tooltip: copy('Back to shop'),
           onPressed: () => context.go(BakeryRoutes.home),
           icon: const Icon(Icons.arrow_back),
         ),
-        title: const Text('Offline counter'),
+        title: Text(copy('Offline counter')),
         actions: [
           IconButton(
-            tooltip: 'Retry staff access',
+            tooltip: copy('Retry staff access'),
             onPressed: () => ref.invalidate(userProvider),
             icon: const Icon(Icons.refresh),
           ),
@@ -73,7 +75,7 @@ class _OfflineCounterFallback extends ConsumerWidget {
           key: ValueKey(staffId),
           staffId: staffId,
           client: client,
-          copy: const _Copy(false),
+          copy: copy,
           localOnly: true,
         ),
       ),

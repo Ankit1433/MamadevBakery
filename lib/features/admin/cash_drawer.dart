@@ -18,6 +18,10 @@ const _cashFigureLabels = <String, String>{
   'cash_out': 'Manual cash out',
   'upi': 'UPI collected',
   'card': 'Card collected',
+  'upi_item_refunds': 'UPI item returns',
+  'card_item_refunds': 'Card item returns',
+  'counter_udhar': 'Counter Udhar posted',
+  'counter_store_credit': 'Counter store credit redeemed',
 };
 
 int _drawerActivity(_OpsRow figures) =>

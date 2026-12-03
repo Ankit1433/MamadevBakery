@@ -16,6 +16,47 @@ class _CounterState extends ConsumerState<_Counter> {
   String _idempotencyKey = _requestId();
   PaymentMethod _payment = PaymentMethod.cash;
   CheckoutRequest? _confirmedRequest;
+  Map<String, dynamic>? _confirmedRetail;
+  final _units = <String, Map<String, dynamic>>{};
+  String _retailMethod = 'cash';
+  String? _retailAccount;
+
+  RetailRequestStore? _retailRequests;
+  bool _restoringRetail = false;
+
+  bool get _editing => !_busy && !_restoringRetail && _confirmedRetail == null;
+
+  @override
+  void initState() {
+    super.initState();
+    final staff = ref.read(connectedClientProvider)?.auth.currentUser?.id;
+    if (staff != null) {
+      _retailRequests = RetailRequestStore(_offlineCounterScope(staff), 'sale');
+      _restoringRetail = true;
+      _restoreRetail();
+    }
+  }
+
+  Future<void> _restoreRetail() async {
+    try {
+      final pending = await _retailRequests!.read();
+      if (mounted) setState(() => _confirmedRetail = pending);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _restoringRetail = false);
+    }
+  }
+
+  int _multiple(String productId) =>
+      _units[productId]?['base_quantity'] as int? ?? 1;
+
+  int _limit(Product product) =>
+      math.min(product.stock, 99) ~/ _multiple(product.id);
   bool _busy = false;
 
   @override
@@ -31,16 +72,14 @@ class _CounterState extends ConsumerState<_Counter> {
     bool reportMissing = true,
   }) {
     final barcode = raw.trim();
-    if (_busy || barcode.isEmpty) return;
+    if (!_editing || barcode.isEmpty) return;
     final product = products
         .where((product) => product.barcode == barcode)
         .firstOrNull;
     if (product == null && !reportMissing) return;
     final quantity = product == null ? 0 : _items[product.id] ?? 0;
     final canAdd =
-        product != null &&
-        product.active &&
-        quantity < math.min(product.stock, 99);
+        product != null && product.active && quantity < _limit(product);
     if (canAdd) _change(product, quantity + 1);
     _search.clear();
     setState(() => _query = '');
@@ -80,8 +119,108 @@ class _CounterState extends ConsumerState<_Counter> {
     _confirmedRequest = null;
   }
 
+  Future<BakeryOrder?> _recordRetail() async {
+    final copy = widget.copy;
+    final products = ref.read(adminProductsProvider).valueOrNull ?? const [];
+    final byId = {for (final product in products) product.id: product};
+    final client = ref.read(connectedClientProvider)!;
+    if (_confirmedRetail == null) {
+      final estimates = <String, int>{};
+      for (final item in _items.entries) {
+        final product = byId[item.key];
+        if (product == null ||
+            !product.active ||
+            item.value > _limit(product)) {
+          throw BakeryException(
+            copy('Update the bill to match available stock.'),
+          );
+        }
+        estimates[item.key] = product.price * item.value * _multiple(item.key);
+      }
+      final total = estimates.values.fold(0, (sum, value) => sum + value);
+      final accountSale = const {
+        'udhar',
+        'store_credit',
+      }.contains(_retailMethod);
+      if (accountSale && _retailAccount == null) {
+        throw BakeryException(
+          copy('Choose an active approved customer account.'),
+        );
+      }
+      final confirmed = await _showAdminDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            copy(_confirmedRetail == null ? 'Complete sale' : 'Retry'),
+          ),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _AmountRow(copy('Total'), total, strong: true),
+              Text(_retailTenderLabel(copy, _retailMethod)),
+              if (accountSale)
+                Text(copy('This bill is posted to the customer account.')),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(copy('Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(copy('Record sale')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return null;
+      _confirmedRetail = {
+        'p_request_id': _idempotencyKey,
+        'p_lines': [
+          for (final item in _items.entries)
+            {
+              'product_id': item.key,
+              'unit_id': _units[item.key]?['id'],
+              'quantity': item.value,
+              'base_quantity': _multiple(item.key),
+            },
+        ],
+        'p_tender': _retailMethod,
+        'p_account_id': accountSale ? _retailAccount : null,
+        'p_expected_total': total,
+      };
+    }
+    try {
+      await _retailRequests?.save(_confirmedRetail!);
+      final result = _retailMap(
+        await client.rpc(
+          'place_retail_counter_order',
+          params: _confirmedRetail!,
+        ),
+      );
+      final order = readOrder(result);
+      await _retailRequests?.clear();
+      return order;
+    } on PostgrestException catch (error) {
+      if (_confirmedRetailRejected(error)) {
+        await _retailRequests?.clear();
+        _confirmedRetail = null;
+        if (!mounted) rethrow;
+        ref.invalidate(_retailOptions);
+        _refreshProducts(ref);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _complete() async {
-    if (_busy || _items.isEmpty) return;
+    if (_busy ||
+        _restoringRetail ||
+        (_items.isEmpty && _confirmedRetail == null)) {
+      return;
+    }
     setState(() => _busy = true);
     final repository = ref.read(repositoryProvider);
     final request =
@@ -94,7 +233,10 @@ class _CounterState extends ConsumerState<_Counter> {
         );
     final copy = widget.copy;
     try {
-      if (_confirmedRequest == null) {
+      final retail =
+          _confirmedRetail != null ||
+          ref.read(_retailCounterEnabled).valueOrNull == true;
+      if (!retail && _confirmedRequest == null) {
         final quote = await repository.quote(request);
         if (!mounted) return;
         final confirmed = await _showAdminDialog<bool>(
@@ -124,13 +266,17 @@ class _CounterState extends ConsumerState<_Counter> {
         if (confirmed != true || !mounted) return;
         _confirmedRequest = request;
       }
-      final order = await repository.placeOrder(request);
-      if (!mounted) return;
+      final order = retail
+          ? await _recordRetail()
+          : await repository.placeOrder(request);
+      if (order == null || !mounted) return;
       setState(() {
         _items.clear();
+        _confirmedRetail = null;
         _resetRequest();
       });
       _refreshProducts(ref);
+      if (retail) ref.invalidate(_retailOptions);
       await _showAdminDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -177,6 +323,10 @@ class _CounterState extends ConsumerState<_Counter> {
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
+    final retail = ref.watch(_retailCounterEnabled).valueOrNull == true;
+    final options = retail ? ref.watch(_retailOptions).valueOrNull : null;
+    final accounts = _retailRows(options?['accounts']);
+    final units = _retailRows(options?['units']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -204,19 +354,36 @@ class _CounterState extends ConsumerState<_Counter> {
               final product = byId[entry.key];
               return product == null ||
                   !product.active ||
-                  entry.value > product.stock;
+                  entry.value > _limit(product);
             });
             return _TwoPanels(
               left: _Panel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _PanelTitle(copy('Products')),
+                    Row(
+                      children: [
+                        Expanded(child: _PanelTitle(copy('Products'))),
+                        if (retail && options != null)
+                          TextButton(
+                            onPressed: _editing
+                                ? () => _showAdminDialog<void>(
+                                    context: context,
+                                    builder: (_) => _RetailOptionsDialog(
+                                      products: products,
+                                      copy: copy,
+                                    ),
+                                  )
+                                : null,
+                            child: Text(copy('Retail setup')),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _search,
                       focusNode: _searchFocus,
-                      enabled: !_busy,
+                      enabled: _editing,
                       textInputAction: TextInputAction.search,
                       onSubmitted: (value) => _addBarcode(
                         value,
@@ -233,7 +400,9 @@ class _CounterState extends ConsumerState<_Counter> {
                         suffixIcon: _canUseCameraScanner
                             ? IconButton(
                                 tooltip: copy('Scan barcode'),
-                                onPressed: _busy ? null : () => _scan(products),
+                                onPressed: _editing
+                                    ? () => _scan(products)
+                                    : null,
                                 icon: const Icon(Icons.qr_code_scanner),
                               )
                             : null,
@@ -246,16 +415,42 @@ class _CounterState extends ConsumerState<_Counter> {
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         title: Text(product.name),
-                        subtitle: Text(
-                          '${money(product.price)} · ${product.stock} ${copy('Stock').toLowerCase()}',
+                        subtitle: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${money(product.price * _multiple(product.id))} · ${product.stock} ${copy('Stock').toLowerCase()}',
+                            ),
+                            if (retail)
+                              _CounterUnitSelection(
+                                units: units
+                                    .where(
+                                      (unit) =>
+                                          unit['active'] == true &&
+                                          unit['product_id'] == product.id,
+                                    )
+                                    .toList(),
+                                selected: _units[product.id],
+                                copy: copy,
+                                enabled:
+                                    _editing && !_items.containsKey(product.id),
+                                onChanged: (unit) => setState(() {
+                                  if (unit == null) {
+                                    _units.remove(product.id);
+                                  } else {
+                                    _units[product.id] = unit;
+                                  }
+                                }),
+                              ),
+                          ],
                         ),
                         trailing: IconButton(
                           icon: const Icon(Icons.add),
                           tooltip: '${copy('Add to bill')} · ${product.name}',
                           onPressed:
-                              _busy ||
-                                  (_items[product.id] ?? 0) >=
-                                      math.min(product.stock, 99)
+                              !_editing ||
+                                  (_items[product.id] ?? 0) >= _limit(product)
                               ? null
                               : () => _change(
                                   product,
@@ -271,15 +466,23 @@ class _CounterState extends ConsumerState<_Counter> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _PanelTitle(copy('Current bill')),
-                    if (_items.isEmpty)
+                    if (_confirmedRetail != null)
+                      _Empty(
+                        copy(
+                          'A confirmed sale is waiting to be reconciled. Retry before taking payment again.',
+                        ),
+                      )
+                    else if (_items.isEmpty)
                       _Empty(copy('No products added to the bill.'))
                     else ...[
                       for (final entry in _items.entries)
                         _CounterLine(
                           product: byId[entry.key],
                           quantity: entry.value,
+                          label: _units[entry.key]?['label'] as String?,
+                          multiple: _multiple(entry.key),
                           copy: copy,
-                          onChange: _busy
+                          onChange: !_editing
                               ? null
                               : (quantity) {
                                   final product = byId[entry.key];
@@ -300,36 +503,92 @@ class _CounterState extends ConsumerState<_Counter> {
                           0,
                           (total, entry) =>
                               total +
-                              (byId[entry.key]?.price ?? 0) * entry.value,
+                              (byId[entry.key]?.price ?? 0) *
+                                  entry.value *
+                                  _multiple(entry.key),
                         ),
                         strong: true,
                       ),
                     ],
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<PaymentMethod>(
-                      initialValue: _payment,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: copy('Payment method'),
+                    if (retail) ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: _retailMethod,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: copy('Payment method'),
+                        ),
+                        items: [
+                          for (final method in [
+                            'cash',
+                            'upi',
+                            'card',
+                            'udhar',
+                            'store_credit',
+                          ])
+                            DropdownMenuItem(
+                              value: method,
+                              child: Text(_retailTenderLabel(copy, method)),
+                            ),
+                        ],
+                        onChanged: _editing
+                            ? (value) => setState(() {
+                                _retailMethod = value ?? 'cash';
+                                _retailAccount = null;
+                              })
+                            : null,
                       ),
-                      items: [
-                        for (final method in PaymentMethod.values)
-                          DropdownMenuItem(
-                            value: method,
-                            child: Text(copy(method.label)),
+                      if (const {
+                        'udhar',
+                        'store_credit',
+                      }.contains(_retailMethod))
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          key: ValueKey(_retailMethod),
+                          initialValue: _retailAccount,
+                          decoration: InputDecoration(
+                            labelText: copy('Customer account'),
                           ),
-                      ],
-                      onChanged: _busy
-                          ? null
-                          : (value) {
-                              if (value != null) {
-                                setState(() {
-                                  _payment = value;
-                                  _resetRequest();
-                                });
-                              }
-                            },
-                    ),
+                          items: [
+                            for (final account in accounts)
+                              DropdownMenuItem(
+                                value: account['id'] as String,
+                                child: Text(
+                                  '${_retailAccountLabel(account)} · ${money(_retailMethod == 'udhar' ? (account['limit'] as int) - (account['udhar_balance'] as int) : account['store_credit'] as int)}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: _editing
+                              ? (value) =>
+                                    setState(() => _retailAccount = value)
+                              : null,
+                        ),
+                    ] else
+                      DropdownButtonFormField<PaymentMethod>(
+                        initialValue: _payment,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: copy('Payment method'),
+                        ),
+                        items: [
+                          for (final method in PaymentMethod.values)
+                            DropdownMenuItem(
+                              value: method,
+                              child: Text(copy(method.label)),
+                            ),
+                        ],
+                        onChanged: _busy
+                            ? null
+                            : (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    _payment = value;
+                                    _resetRequest();
+                                  });
+                                }
+                              },
+                      ),
                     const SizedBox(height: 12),
                     if (invalid)
                       Padding(
@@ -344,8 +603,11 @@ class _CounterState extends ConsumerState<_Counter> {
                     FilledButton(
                       onPressed:
                           _busy ||
-                              _items.isEmpty ||
-                              (invalid && _confirmedRequest == null)
+                              _restoringRetail ||
+                              (_items.isEmpty && _confirmedRetail == null) ||
+                              (invalid &&
+                                  _confirmedRequest == null &&
+                                  _confirmedRetail == null)
                           ? null
                           : _complete,
                       child: _busy
@@ -372,9 +634,13 @@ class _CounterLine extends StatelessWidget {
     required this.quantity,
     required this.copy,
     required this.onChange,
+    required this.label,
+    required this.multiple,
   });
   final Product? product;
   final int quantity;
+  final String? label;
+  final int multiple;
   final _Copy copy;
   final ValueChanged<int>? onChange;
 
@@ -385,8 +651,12 @@ class _CounterLine extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _AmountRow(
-          item?.name ?? copy('Product unavailable'),
-          (item?.price ?? 0) * quantity,
+          item == null
+              ? copy('Product unavailable')
+              : label == null
+              ? item.name
+              : '${item.name} · $label',
+          (item?.price ?? 0) * quantity * multiple,
         ),
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -411,7 +681,7 @@ class _CounterLine extends StatelessWidget {
                   onChange != null &&
                       item != null &&
                       item.active &&
-                      quantity < math.min(item.stock, 99)
+                      quantity < math.min(item.stock, 99) ~/ multiple
                   ? () => onChange!(quantity + 1)
                   : null,
               icon: const Icon(Icons.add),

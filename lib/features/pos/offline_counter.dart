@@ -211,3 +211,24 @@ class OfflineCounterStore {
     return result;
   }
 }
+
+/// Persists only confirmed retail requests, so a lost response can be replayed
+/// with the same idempotency key on the same staff account after a restart.
+class RetailRequestStore {
+  RetailRequestStore(String scope, String action)
+    : _key = 'retail.pending.v1.$scope.$action';
+
+  final String _key;
+  final _preferences = SharedPreferencesAsync();
+
+  Future<Map<String, dynamic>?> read() async {
+    final data = await _preferences.getString(_key);
+    if (data == null) return null;
+    return Map<String, dynamic>.from(jsonDecode(data) as Map);
+  }
+
+  Future<void> save(Map<String, dynamic> request) =>
+      _preferences.setString(_key, jsonEncode(request));
+
+  Future<void> clear() => _preferences.remove(_key);
+}
