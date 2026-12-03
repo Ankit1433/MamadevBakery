@@ -293,6 +293,7 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                     _ShopSettings(copy: copy),
                                     _RetailFeatureSetting(copy: copy),
                                   ],
+                                ),
                                 _Section.growth =>
                                   widget.growthPanel?.call(copy.gujarati) ??
                                       _ConnectOperations(copy: copy),
