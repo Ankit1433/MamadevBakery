@@ -431,8 +431,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                 ? null
                                 : (_) => setState(() {
                                     _paymentMethod = method;
-                                    if (method != PaymentMethod.cash)
+                                    if (method != PaymentMethod.cash) {
                                       _clearPoints();
+                                    }
                                     _placementError = null;
                                   }),
                           ),
