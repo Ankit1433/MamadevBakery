@@ -1296,11 +1296,12 @@ class _OpeningStockImportState extends State<_OpeningStockImport> {
       final files = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['csv'],
-        withData: true,
+        withData: false,
+        withReadStream: true,
       );
       if (files == null || !mounted) return;
-      final bytes = files.files.single.bytes;
-      if (bytes == null || bytes.length > 25000) {
+      final bytes = await _readBoundedImport(files.files.single, 25000);
+      if (bytes == null) {
         throw FormatException(widget.copy('Choose a stock CSV up to 25 KB.'));
       }
       final rows = _parseOpeningStock(utf8.decode(bytes), widget.copy);

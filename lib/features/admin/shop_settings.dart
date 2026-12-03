@@ -201,14 +201,15 @@ class _ProductImportState extends State<_ProductImport> {
         allowMultiple: false,
         type: FileType.custom,
         allowedExtensions: const ['csv', 'xlsx'],
-        withData: true,
+        withData: false,
+        withReadStream: true,
       );
       if (selection == null || !mounted) return;
       final file = selection.files.single;
-      final bytes = file.bytes;
       final workbook = file.extension?.toLowerCase() == 'xlsx';
       final fileLimit = workbook ? catalogueWorkbookMaxBytes : 250000;
-      if (bytes == null || bytes.length > fileLimit) {
+      final bytes = await _readBoundedImport(file, fileLimit);
+      if (bytes == null) {
         throw FormatException(
           widget.copy('Choose a CSV up to 250 KB or XLSX up to 512 KB.'),
         );
@@ -297,6 +298,21 @@ class _ProductImportState extends State<_ProductImport> {
       ],
     );
   }
+}
+
+Future<Uint8List?> _readBoundedImport(PlatformFile file, int limit) async {
+  if (file.size > limit) return null;
+  if (file.bytes case final bytes?) {
+    return bytes.length <= limit ? bytes : null;
+  }
+  final stream = file.readStream;
+  if (stream == null) return null;
+  final bytes = <int>[];
+  await for (final chunk in stream) {
+    if (chunk.length > limit - bytes.length) return null;
+    bytes.addAll(chunk);
+  }
+  return Uint8List.fromList(bytes);
 }
 
 List<_OpsRow> _parseImport(String source) =>
