@@ -11,13 +11,16 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../../data/records.dart' show readOrder;
 import '../analytics/analytics_panel.dart';
+import '../customer/localization.dart';
 import '../delivery/delivery_gateway.dart';
 import '../pos/android_print.dart';
 import '../pos/offline_counter.dart';
@@ -30,6 +33,8 @@ part 'stock_history.dart';
 part 'orders.dart';
 part 'sales.dart';
 part 'advanced_pos.dart';
+part 'retail_checkout.dart';
+part 'retail_feature_setting.dart';
 part 'translations.dart';
 part 'shop_operations.dart';
 part 'shop_accounting.dart';
@@ -68,6 +73,8 @@ class AdminScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repository = ref.watch(repositoryProvider);
+    final language = ref.watch(customerLocaleProvider).languageCode;
+    final copy = _Copy(language == 'gu', hindi: language == 'hi');
     return ref
         .watch(userProvider)
         .when(
@@ -80,6 +87,7 @@ class AdminScreen extends ConsumerWidget {
                 child: _Retry(
                   error: error,
                   retry: () => ref.invalidate(userProvider),
+                  copy: copy,
                 ),
               ),
             ),
@@ -107,14 +115,16 @@ class AdminScreen extends ConsumerWidget {
                           const Icon(Icons.lock_outline, size: 32),
                           const SizedBox(height: 16),
                           Text(
-                            'Store management',
+                            copy('Store management'),
                             style: Theme.of(context).textTheme.headlineSmall,
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            user == null
-                                ? 'Sign in with a staff account to manage the bakery.'
-                                : 'This account does not have staff access.',
+                            copy(
+                              user == null
+                                  ? 'Sign in with a staff account to manage the bakery.'
+                                  : 'This account does not have staff access.',
+                            ),
                           ),
                           const SizedBox(height: 20),
                           Wrap(
@@ -125,7 +135,7 @@ class AdminScreen extends ConsumerWidget {
                                 onPressed: () => context.go(
                                   '${BakeryRoutes.profile}?returnTo=${BakeryRoutes.admin}',
                                 ),
-                                child: const Text('Go to account'),
+                                child: Text(copy('Go to account')),
                               ),
                               if (repository.isDemo)
                                 OutlinedButton(
@@ -133,11 +143,11 @@ class AdminScreen extends ConsumerWidget {
                                     context,
                                     () => repository.signInDemo(admin: true),
                                   ),
-                                  child: const Text('Open staff demo'),
+                                  child: Text(copy('Open staff demo')),
                                 ),
                               TextButton(
                                 onPressed: () => context.go(BakeryRoutes.home),
-                                child: const Text('Back to shop'),
+                                child: Text(copy('Back to shop')),
                               ),
                             ],
                           ),
@@ -171,11 +181,11 @@ class _AdminConsole extends ConsumerStatefulWidget {
 
 class _AdminConsoleState extends ConsumerState<_AdminConsole> {
   _Section _active = _Section.dashboard;
-  bool _gujarati = false;
 
   @override
   Widget build(BuildContext context) {
-    final copy = _Copy(_gujarati);
+    final language = ref.watch(customerLocaleProvider).languageCode;
+    final copy = _Copy(language == 'gu', hindi: language == 'hi');
     final isDemo = ref.watch(repositoryProvider).isDemo;
     final wide = MediaQuery.sizeOf(context).width >= 1020;
     void select(_Section section) => setState(() => _active = section);
@@ -209,7 +219,10 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                         ? widget.user.email
                         : widget.user.name,
                     section: _active,
-                    onLocale: () => setState(() => _gujarati = !_gujarati),
+                    language: language,
+                    onLocale: (code) => ref
+                        .read(customerLocaleProvider.notifier)
+                        .setLocale(Locale(code)),
                     onSignOut: () =>
                         _perform(context, ref.read(repositoryProvider).signOut),
                   ),
@@ -260,16 +273,28 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                   copy: copy,
                                 ),
                                 _Section.cashClose => _CashDrawer(copy: copy),
-                                _Section.accounting => _ShopAccounting(
-                                  copy: copy,
+                                _Section.accounting => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _OwnerHelp.accounting(copy),
+                                    _ShopAccounting(copy: copy),
+                                  ],
                                 ),
                                 _Section.reports => _Reports(copy: copy),
                                 _Section.analytics => AnalyticsPanel(
-                                  gujarati: _gujarati,
+                                  gujarati: copy.gujarati,
+                                  languageCode: language,
                                 ),
-                                _Section.settings => _ShopSettings(copy: copy),
+                                _Section.settings => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _ShopSettings(copy: copy),
+                                    _RetailFeatureSetting(copy: copy),
+                                  ],
                                 _Section.growth =>
-                                  widget.growthPanel?.call(_gujarati) ??
+                                  widget.growthPanel?.call(copy.gujarati) ??
                                       _ConnectOperations(copy: copy),
                               },
                             ],
@@ -391,6 +416,7 @@ class _AdminTopBar extends StatelessWidget {
     required this.copy,
     required this.name,
     required this.section,
+    required this.language,
     required this.onLocale,
     required this.onSignOut,
   });
@@ -399,14 +425,16 @@ class _AdminTopBar extends StatelessWidget {
   final _Copy copy;
   final String name;
   final _Section section;
-  final VoidCallback onLocale, onSignOut;
+  final String language;
+  final ValueChanged<String> onLocale;
+  final VoidCallback onSignOut;
 
   @override
   Widget build(BuildContext context) {
     final compactLanguage =
         MediaQuery.sizeOf(context).width <
         310 * (MediaQuery.textScalerOf(context).scale(14) / 14);
-    final language = copy.gujarati ? 'English' : 'ગુજરાતી';
+    const languages = {'en': 'English', 'gu': 'ગુજરાતી', 'hi': 'हिन्दी'};
     return Material(
       color: _panelColor(context),
       child: Padding(
@@ -428,14 +456,21 @@ class _AdminTopBar extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
-            if (compactLanguage)
-              IconButton(
-                onPressed: onLocale,
-                tooltip: language,
-                icon: const Icon(Icons.translate),
-              )
-            else
-              TextButton(onPressed: onLocale, child: Text(language)),
+            PopupMenuButton<String>(
+              initialValue: language,
+              tooltip: copy('Language'),
+              onSelected: onLocale,
+              itemBuilder: (_) => [
+                for (final entry in languages.entries)
+                  PopupMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: compactLanguage
+                    ? const Icon(Icons.translate)
+                    : Text(languages[language] ?? languages['en']!),
+              ),
+            ),
             if (wide)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -543,7 +578,7 @@ class _Retry extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(error.toString()),
+        Semantics(liveRegion: true, child: Text(error.toString())),
         const SizedBox(height: 8),
         TextButton(onPressed: retry, child: Text(copy('Try again'))),
       ],
@@ -606,8 +641,10 @@ Future<T?> _showAdminDialog<T>({
       if (ref.watch(userProvider).valueOrNull?.isAdmin == true) {
         return builder(context);
       }
+      final language = ref.watch(customerLocaleProvider).languageCode;
+      final copy = _Copy(language == 'gu', hindi: language == 'hi');
       return AlertDialog(
-        content: const Text('Staff access required.'),
+        content: Text(copy('Staff access required.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),

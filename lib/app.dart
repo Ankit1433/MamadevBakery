@@ -12,7 +12,7 @@ import 'admin_entry.dart'
 import 'features/customer/customer.dart';
 import 'features/customer/appearance.dart';
 import 'features/customer/localization.dart';
-import 'features/growth/customer_panel.dart';
+import 'features/growth/customer_panel.dart' deferred as growth;
 import 'features/growth/growth_views.dart';
 import 'features/payments/payment_actions.dart';
 import 'features/updates/github_android_updates.dart';
@@ -66,7 +66,7 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
           GoRoute(
             path: BakeryRoutes.profile,
             builder: (context, state) =>
-                const ProfileScreen(growthPanel: GrowthCustomerPanel()),
+                const ProfileScreen(growthPanel: _GrowthProfile()),
           ),
           GoRoute(
             path: '/product/:id',
@@ -94,13 +94,13 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'This page is unavailable',
+              cx(context, 'This page is unavailable'),
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () => context.go(BakeryRoutes.home),
-              child: const Text('Back to the bakery'),
+              child: Text(cx(context, 'Back to the bakery')),
             ),
           ],
         ),
@@ -125,5 +125,33 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
     theme: bakeryTheme(Brightness.light),
     darkTheme: bakeryTheme(Brightness.dark),
     themeMode: ref.watch(appearanceProvider),
+  );
+}
+
+class _GrowthProfile extends StatefulWidget {
+  const _GrowthProfile();
+
+  @override
+  State<_GrowthProfile> createState() => _GrowthProfileState();
+}
+
+class _GrowthProfileState extends State<_GrowthProfile> {
+  late Future<void> _load = growth.loadLibrary();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: _load,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return TextButton(
+          onPressed: () => setState(() => _load = growth.loadLibrary()),
+          child: Text(cx(context, 'Retry loading offers and rewards')),
+        );
+      }
+      if (snapshot.connectionState == ConnectionState.done) {
+        return growth.GrowthCustomerPanel();
+      }
+      return const SizedBox.shrink();
+    },
   );
 }

@@ -8,6 +8,7 @@ import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
+import '../growth/cart_reminders.dart';
 import '../notifications/notification_widgets.dart';
 import 'cart_state.dart';
 import 'localization.dart';
@@ -83,7 +84,9 @@ class CustomerShell extends ConsumerWidget {
             child: Semantics(
               container: true,
               explicitChildNodes: true,
-              child: CustomerPushBridge(child: child),
+              child: GrowthCartReminderTracker(
+                child: CustomerPushBridge(child: child),
+              ),
             ),
           ),
         ],

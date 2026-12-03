@@ -1,4 +1,3 @@
-export 'customer_panel.dart' show GrowthCustomerPanel;
 export 'growth_data.dart'
     show
         GrowthFlags,
@@ -8,4 +7,3 @@ export 'growth_data.dart'
         growthCustomerDataProvider,
         growthPurchaseSuggestionsProvider,
         growthSlotsProvider;
-export 'staff_panel.dart' show GrowthAdminPanel;

@@ -23,6 +23,9 @@ class _Dashboard extends ConsumerWidget {
               '${_dateLabel(current)} · ${ref.watch(storeAddressProvider)}',
         ),
         _OwnerActionPanel(copy: copy, onSelect: onSelect),
+        OwnerDailySummaryCard(
+          languageCode: copy.hindi ? 'hi' : (copy.gujarati ? 'gu' : 'en'),
+        ),
         if (ref.watch(userProvider).valueOrNull case final staff?)
           _OwnerSetup(
             key: ValueKey(staff.id),

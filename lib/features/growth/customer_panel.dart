@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../customer/localization.dart';
+import '../customer/store_credit.dart';
 import 'birthday_preferences.dart';
 import 'growth_data.dart';
 import 'growth_views.dart';
@@ -78,6 +79,7 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const CustomerStoreCredit(),
         const GrowthBirthdayPreferences(),
         if (flags != null && flags.retentionReady)
           GrowthRetentionView(flags: flags),

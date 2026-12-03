@@ -667,6 +667,14 @@ const _hindi = <String, String>{
 };
 
 const _additionalStaffCopy = <String, (String, String)>{
+  'Retail counter operations': (
+    'કાઉન્ટરની વેચાણ સુવિધાઓ',
+    'काउंटर की बिक्री सुविधाएँ',
+  ),
+  'Use item returns, sale units, and approved customer accounts.': (
+    'વસ્તુ પરત લેવા, વેચાણ એકમો અને મંજૂર ગ્રાહક ખાતાં વાપરો.',
+    'सामान वापसी, बिक्री इकाइयाँ और स्वीकृत ग्राहक खाते इस्तेमाल करें।',
+  ),
   'A draft needs an online stock check before it becomes a sale.': (
     'વેચાણ પહેલાં ડ્રાફ્ટનો સ્ટોક ઑનલાઇન તપાસવો જરૂરી છે.',
     'बिक्री बनाने से पहले ड्राफ़्ट का स्टॉक ऑनलाइन जाँचना होगा।',

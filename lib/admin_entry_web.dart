@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'admin_entry.dart' deferred as admin;
+import 'features/customer/localization.dart';
 
 Widget buildAdminRoute() => const _AdminRoute();
 
@@ -23,7 +24,7 @@ class _AdminRouteState extends State<_AdminRoute> {
           body: Center(
             child: FilledButton(
               onPressed: () => setState(() => _load = admin.loadLibrary()),
-              child: const Text('Retry opening staff tools'),
+              child: Text(cx(context, 'Retry opening staff tools')),
             ),
           ),
         );
