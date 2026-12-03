@@ -8,6 +8,15 @@ const customerTranslations = <String, (String, String)>{
   'Orders': ('ઓર્ડર', 'ऑर्डर'),
   'Profile': ('પ્રોફાઇલ', 'प्रोफ़ाइल'),
   'Recommended for you': ('તમારા માટે ભલામણો', 'आपके लिए सुझाव'),
+  'Festival hampers': ('તહેવારના ગિફ્ટ હેમ્પર', 'त्योहार के गिफ्ट हैम्पर'),
+  'A combo in the basket is temporarily unavailable.': (
+    'કાર્ટમાંનું એક કોમ્બો થોડા સમય માટે ઉપલબ્ધ નથી.',
+    'कार्ट का एक कॉम्बो कुछ समय के लिए उपलब्ध नहीं है।',
+  ),
+  'This coupon is unavailable for the basket.': (
+    'આ કાર્ટ માટે આ કૂપન ઉપલબ્ધ નથી.',
+    'यह कूपन इस कार्ट के लिए उपलब्ध नहीं है।',
+  ),
   'Forgot password?': ('પાસવર્ડ ભૂલી ગયા?', 'पासवर्ड भूल गए?'),
   'Reset your password': (
     'તમારો પાસવર્ડ ફરી સેટ કરો',

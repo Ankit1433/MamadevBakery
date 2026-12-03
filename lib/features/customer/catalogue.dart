@@ -26,12 +26,12 @@ class HomeScreen extends ConsumerWidget {
     final name = ref.watch(storeNameProvider);
     final location = ref.watch(storeAddressProvider);
     final demo = ref.watch(repositoryProvider).isDemo;
-    final previousOrders = demo
-        ? ref.watch(ordersProvider).valueOrNull ?? []
-        : const <BakeryOrder>[];
     final suggestions = demo
         ? null
         : ref.watch(growthPurchaseSuggestionsProvider).valueOrNull;
+    final previousOrders = (suggestions?.frequentIds.isNotEmpty ?? false)
+        ? const <BakeryOrder>[]
+        : ref.watch(ordersProvider).valueOrNull ?? [];
     return CustomerPage(
       children: [
         if (isMobile) ...[
@@ -96,19 +96,22 @@ class HomeScreen extends ConsumerWidget {
                 .toList();
             final purchasedIds = {
               for (final order in previousOrders)
-                if (order.status != OrderStatus.cancelled &&
-                    order.status != OrderStatus.refunded)
+                if (order.status == OrderStatus.delivered && order.paid)
                   for (final line in order.lines) line.productId,
             };
             final availableById = {
               for (final product in items)
                 if (product.stock > 0) product.id: product,
             };
-            final purchased = (suggestions?.frequentIds ?? purchasedIds)
-                .map((id) => availableById[id])
-                .whereType<Product>()
-                .take(4)
-                .toList();
+            final frequent = suggestions?.frequentIds;
+            final purchased =
+                (frequent != null && frequent.isNotEmpty
+                        ? frequent
+                        : purchasedIds)
+                    .map((id) => availableById[id])
+                    .whereType<Product>()
+                    .take(4)
+                    .toList();
             final personalized =
                 (suggestions?.recommendedIds ?? const <String>[])
                     .map((id) => availableById[id])
@@ -125,6 +128,7 @@ class HomeScreen extends ConsumerWidget {
               'cake',
               'pastr',
             ]);
+            final hampers = _themedProducts(items, categoryList, ['hamper']);
             final displayed = {
               ...(featured.isEmpty ? items.take(4) : featured).map(
                 (product) => product.id,
@@ -132,6 +136,7 @@ class HomeScreen extends ConsumerWidget {
               ...offers.take(4).map((product) => product.id),
               ...combos.map((product) => product.id),
               ...birthday.map((product) => product.id),
+              ...hampers.map((product) => product.id),
               ...personalized.map((product) => product.id),
             };
             final recommended = items
@@ -176,6 +181,7 @@ class HomeScreen extends ConsumerWidget {
                   (cx(context, 'Today’s offers'), offers.take(4).toList()),
                   (cx(context, 'Family snack combos'), combos),
                   (cx(context, 'Birthday essentials'), birthday),
+                  (cx(context, 'Festival hampers'), hampers),
                   (cx(context, 'Recommended for you'), personalized),
                   (cx(context, 'More to try'), recommended),
                 ])
