@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models.dart';
@@ -11,6 +13,8 @@ import '../notifications/push.dart';
 import 'addresses.dart';
 import 'install_tile.dart';
 import 'localization.dart';
+import 'password_recovery.dart';
+import 'privacy.dart';
 import 'widgets.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -20,23 +24,44 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(userProvider);
-    final returnTo = GoRouterState.of(context).uri.queryParameters['returnTo'];
+    final query = GoRouterState.of(context).uri.queryParameters;
+    final returnTo = query['returnTo'];
     final checkout = returnTo == BakeryRoutes.checkout;
+    final recovery = ref.watch(customerPasswordRecoveryProvider);
     return CustomerPage(
       width: 800,
       children: [
         PageHeading(cx(context, 'Your profile')),
         const _CustomerLanguagePicker(),
         const SizedBox(height: 14),
-        user.when(
-          data: (account) => account == null
-              ? _SignInForm(checkout: checkout)
-              : _AccountDetails(account: account, checkout: checkout),
-          loading: CustomerLoading.new,
-          error: (error, _) =>
-              CustomerError(error, retry: () => ref.invalidate(userProvider)),
-        ),
-        if (user.valueOrNull != null && growthPanel != null) ...[
+        if (recovery.valueOrNull == true)
+          const CustomerNewPasswordForm()
+        else ...[
+          if (kIsWeb &&
+              query[recoveryQueryKey] == 'true' &&
+              !recovery.isLoading)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: CustomerNotice(
+                icon: Icons.info_outline,
+                message: cx(
+                  context,
+                  'Open a new password reset link in the browser that requested it.',
+                ),
+              ),
+            ),
+          user.when(
+            data: (account) => account == null
+                ? _SignInForm(checkout: checkout)
+                : _AccountDetails(account: account, checkout: checkout),
+            loading: CustomerLoading.new,
+            error: (error, _) =>
+                CustomerError(error, retry: () => ref.invalidate(userProvider)),
+          ),
+        ],
+        if (recovery.valueOrNull != true &&
+            user.valueOrNull != null &&
+            growthPanel != null) ...[
           const SizedBox(height: 14),
           growthPanel!,
         ],
@@ -106,6 +131,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
   final _password = TextEditingController();
   final _name = TextEditingController();
   bool _creating = false;
+  bool _recovering = false;
   bool _busy = false;
   bool _hidePassword = true;
   String? _message;
@@ -129,6 +155,9 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
     try {
       if (demo == true) {
         await repository.signInDemo(admin: admin);
+      } else if (_recovering) {
+        await _sendRecoveryEmail();
+        return;
       } else if (_creating) {
         await repository.signUp(
           _email.text.trim(),
@@ -166,15 +195,90 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
     }
   }
 
+  Future<void> _sendRecoveryEmail() async {
+    final client = ref.read(connectedClientProvider);
+    if (!kIsWeb || client == null) return;
+    final location = Uri.base;
+    final callback = Uri(
+      scheme: location.scheme,
+      host: location.host,
+      port: location.hasPort ? location.port : null,
+      path: location.path,
+      fragment: '${BakeryRoutes.profile}?$recoveryQueryKey=true',
+    );
+    try {
+      await client.auth.resetPasswordForEmail(
+        _email.text.trim(),
+        redirectTo: callback.toString(),
+      );
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      switch (error.code) {
+        case 'over_email_send_rate_limit':
+        case 'over_request_rate_limit':
+          setState(() {
+            _failed = true;
+            _message = cx(
+              context,
+              'Too many attempts. Wait a few minutes and try again.',
+            );
+          });
+          return;
+        case 'user_not_found':
+        case 'email_address_not_authorized':
+          break;
+        default:
+          setState(() {
+            _failed = true;
+            _message = cx(
+              context,
+              'The reset link could not be sent. Please try again.',
+            );
+          });
+          return;
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _message = cx(
+            context,
+            'The reset link could not be sent. Please try again.',
+          );
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _failed = false;
+      _message = cx(
+        context,
+        'If the address is registered, open the email link in this browser.',
+      );
+    });
+  }
+
+  void _toggleRecovery() {
+    setState(() {
+      _password.clear();
+      _recovering = !_recovering;
+      _message = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final demo = ref.watch(repositoryProvider).isDemo;
+    final canRecover = kIsWeb && ref.watch(connectedClientProvider) != null;
     return BakeryPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            _creating
+            _recovering
+                ? cx(context, 'Reset your password')
+                : _creating
                 ? cx(context, 'Create your account')
                 : cx(context, 'Sign in'),
             style: Theme.of(
@@ -183,7 +287,12 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
           ),
           const SizedBox(height: 5),
           Text(
-            demo
+            _recovering
+                ? cx(
+                    context,
+                    'Enter the email address for your bakery account.',
+                  )
+                : demo
                 ? cx(
                     context,
                     'Demo mode uses sample accounts and stores orders on this device.',
@@ -242,7 +351,10 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                       enabled: !_busy,
                       maxLength: 254,
                       keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
+                      textInputAction: _recovering
+                          ? TextInputAction.done
+                          : TextInputAction.next,
+                      onFieldSubmitted: _recovering ? (_) => _submit() : null,
                       autofillHints: const [AutofillHints.email],
                       decoration: InputDecoration(
                         labelText: cx(context, 'Email'),
@@ -255,66 +367,83 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                           ? cx(context, 'Enter a valid email address.')
                           : null,
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _password,
-                      enabled: !_busy,
-                      obscureText: _hidePassword,
-                      autofillHints: [
-                        _creating
-                            ? AutofillHints.newPassword
-                            : AutofillHints.password,
-                      ],
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _submit(),
-                      decoration: InputDecoration(
-                        labelText: cx(context, 'Password'),
-                        suffixIcon: IconButton(
-                          onPressed: () =>
-                              setState(() => _hidePassword = !_hidePassword),
-                          tooltip: _hidePassword
-                              ? cx(context, 'Show password')
-                              : cx(context, 'Hide password'),
-                          icon: Icon(
-                            _hidePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                    if (!_recovering) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _password,
+                        enabled: !_busy,
+                        obscureText: _hidePassword,
+                        autofillHints: [
+                          _creating
+                              ? AutofillHints.newPassword
+                              : AutofillHints.password,
+                        ],
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) => _submit(),
+                        decoration: InputDecoration(
+                          labelText: cx(context, 'Password'),
+                          suffixIcon: IconButton(
+                            onPressed: () =>
+                                setState(() => _hidePassword = !_hidePassword),
+                            tooltip: _hidePassword
+                                ? cx(context, 'Show password')
+                                : cx(context, 'Hide password'),
+                            icon: Icon(
+                              _hidePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return cx(context, 'Enter your password.');
+                          }
+                          if (_creating && value.length < 8) {
+                            return cx(context, 'Use at least 8 characters.');
+                          }
+                          return null;
+                        },
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return cx(context, 'Enter your password.');
-                        }
-                        if (_creating && value.length < 8) {
-                          return cx(context, 'Use at least 8 characters.');
-                        }
-                        return null;
-                      },
-                    ),
+                    ],
                     const SizedBox(height: 16),
                     FilledButton(
                       key: const ValueKey('profile-submit'),
                       onPressed: _busy ? null : _submit,
                       child: Text(
-                        _creating
+                        _recovering
+                            ? cx(context, 'Send reset link')
+                            : _creating
                             ? cx(context, 'Create account')
                             : cx(context, 'Sign in'),
                       ),
                     ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _creating = !_creating;
-                              _message = null;
-                            }),
-                      child: Text(
-                        _creating
-                            ? cx(context, 'I already have an account')
-                            : cx(context, 'Create an account'),
+                    if (!_recovering)
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                _creating = !_creating;
+                                _message = null;
+                              }),
+                        child: Text(
+                          _creating
+                              ? cx(context, 'I already have an account')
+                              : cx(context, 'Create an account'),
+                        ),
                       ),
-                    ),
+                    if (canRecover && !_creating)
+                      TextButton(
+                        onPressed: _busy ? null : _toggleRecovery,
+                        child: Text(
+                          cx(
+                            context,
+                            _recovering
+                                ? 'Return to sign in'
+                                : 'Forgot password?',
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -545,6 +674,8 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
           ),
         ),
         const OrderNotificationsPanel(),
+        if (!user.isAdmin && ref.watch(connectedClientProvider) != null)
+          CustomerPrivacyPanel(key: ValueKey(user.id), account: user),
       ],
     );
   }

@@ -7,6 +7,80 @@ const customerTranslations = <String, (String, String)>{
   'Cart · {count}': ('કાર્ટ · {count}', 'कार्ट · {count}'),
   'Orders': ('ઓર્ડર', 'ऑर्डर'),
   'Profile': ('પ્રોફાઇલ', 'प्रोफ़ाइल'),
+  'Forgot password?': ('પાસવર્ડ ભૂલી ગયા?', 'पासवर्ड भूल गए?'),
+  'Reset your password': (
+    'તમારો પાસવર્ડ ફરી સેટ કરો',
+    'अपना पासवर्ड रीसेट करें',
+  ),
+  'Enter the email address for your bakery account.': (
+    'તમારા બેકરી ખાતાનું ઇમેઇલ સરનામું દાખલ કરો.',
+    'अपने बेकरी खाते का ईमेल पता दर्ज करें।',
+  ),
+  'Send reset link': ('રીસેટ લિંક મોકલો', 'रीसेट लिंक भेजें'),
+  'Return to sign in': ('સાઇન ઇન પર પાછા જાઓ', 'साइन इन पर लौटें'),
+  'If the address is registered, open the email link in this browser.': (
+    'જો ઇમેઇલ નોંધાયેલું છે, તો ઇમેઇલમાં આવેલી લિંક આ બ્રાઉઝરમાં ખોલો.',
+    'अगर ईमेल पता पंजीकृत है, तो ईमेल में दिया लिंक इसी ब्राउज़र में खोलें।',
+  ),
+  'The reset link could not be sent. Please try again.': (
+    'રીસેટ લિંક મોકલી શકાઈ નથી. ફરી પ્રયાસ કરો.',
+    'रीसेट लिंक नहीं भेजा जा सका। फिर कोशिश करें।',
+  ),
+  'Open a new password reset link in the browser that requested it.': (
+    'નવી પાસવર્ડ રીસેટ લિંક જે બ્રાઉઝરમાંથી માગી હોય તેમાં જ ખોલો.',
+    'नई पासवर्ड रीसेट लिंक उसी ब्राउज़र में खोलें जहाँ से उसे मँगाया था।',
+  ),
+  'Set a new password': ('નવો પાસવર્ડ સેટ કરો', 'नया पासवर्ड सेट करें'),
+  'New password': ('નવો પાસવર્ડ', 'नया पासवर्ड'),
+  'Save password': ('પાસવર્ડ સાચવો', 'पासवर्ड सहेजें'),
+  'Choose a different password.': (
+    'અલગ પાસવર્ડ પસંદ કરો.',
+    'कोई अलग पासवर्ड चुनें।',
+  ),
+  'Your password has been updated.': (
+    'તમારો પાસવર્ડ અપડેટ થયો છે.',
+    'आपका पासवर्ड अपडेट हो गया है।',
+  ),
+  'Your password could not be updated. Try requesting a new link.': (
+    'તમારો પાસવર્ડ અપડેટ થયો નથી. નવી લિંક માગીને ફરી પ્રયાસ કરો.',
+    'आपका पासवर्ड अपडेट नहीं हो सका। नई लिंक मँगाकर कोशिश करें।',
+  ),
+  'Privacy': ('ગોપનીયતા', 'गोपनीयता'),
+  'Delete account': ('ખાતું કાઢી નાખો', 'खाता हटाएँ'),
+  'Delete your account?': ('તમારું ખાતું કાઢી નાખવું છે?', 'अपना खाता हटाएँ?'),
+  'Permanently delete': ('કાયમ માટે કાઢી નાખો', 'हमेशा के लिए हटाएँ'),
+  'Deleting your account…': (
+    'તમારું ખાતું કાઢવામાં આવી રહ્યું છે…',
+    'आपका खाता हटाया जा रहा है…',
+  ),
+  'Your account has been deleted.': (
+    'તમારું ખાતું કાઢી નાખવામાં આવ્યું છે.',
+    'आपका खाता हटा दिया गया है।',
+  ),
+  'This permanently removes your account, saved addresses, rewards and preferences. The bakery keeps sales records with your contact details removed. Finish any open orders or refunds first.': (
+    'આથી તમારું ખાતું, સાચવેલા સરનામાં, પુરસ્કારો અને પસંદગીઓ કાયમ માટે કાઢી નાખવામાં આવશે. બેકરી તમારા સંપર્કની વિગતો દૂર કરીને વેચાણના રેકોર્ડ રાખે છે. બાકી ઓર્ડર અથવા રિફંડ પહેલાં પૂરા કરો.',
+    'इससे आपका खाता, सहेजे गए पते, पुरस्कार और प्राथमिकताएँ हमेशा के लिए हट जाएँगी। बेकरी आपके संपर्क विवरण हटाकर बिक्री के रिकॉर्ड रखती है। पहले बचे हुए ऑर्डर या रिफ़ंड पूरे करें।',
+  ),
+  'Password incorrect. Please try again.': (
+    'પાસવર્ડ ખોટો છે. ફરી પ્રયાસ કરો.',
+    'पासवर्ड गलत है। फिर कोशिश करें।',
+  ),
+  'Account deletion failed. Please try again.': (
+    'ખાતું કાઢી શકાયું નથી. ફરી પ્રયાસ કરો.',
+    'खाता हटाया नहीं जा सका। फिर कोशिश करें।',
+  ),
+  'Resolve open orders and payments before deleting your account.': (
+    'ખાતું કાઢતાં પહેલાં બાકી ઓર્ડર અને ચુકવણી પૂરી કરો.',
+    'खाता हटाने से पहले बचे हुए ऑर्डर और भुगतान पूरे करें।',
+  ),
+  'Confirm your password again to delete your account.': (
+    'ખાતું કાઢવા માટે ફરી પાસવર્ડની પુષ્ટિ કરો.',
+    'खाता हटाने के लिए फिर अपना पासवर्ड दर्ज करें।',
+  ),
+  'Sign in again to manage your account.': (
+    'તમારું ખાતું સંચાલિત કરવા ફરી સાઇન ઇન કરો.',
+    'अपना खाता प्रबंधित करने के लिए फिर साइन इन करें।',
+  ),
   'Language': ('ભાષા', 'भाषा'),
   'Search products': ('ઉત્પાદનો શોધો', 'उत्पाद खोजें'),
   'Search bread, cakes, snacks…': (
