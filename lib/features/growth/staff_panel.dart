@@ -521,6 +521,8 @@ const _gujarati = {
   'Customer referrals': 'ગ્રાહક રેફરલ',
   'Weekly orders': 'સાપ્તાહિક ઓર્ડર',
   'Special-order requests': 'ખાસ ઓર્ડરની વિનંતીઓ',
+  'Personalized recommendations': 'વ્યક્તિગત ભલામણો',
+  'Birthday reminders': 'જન્મદિવસની યાદ અપાવો',
   'Societies': 'સોસાયટીઓ',
   'Delivery slots': 'ડિલિવરીના સમય',
   'Free delivery': 'મફત ડિલિવરી',
@@ -571,6 +573,8 @@ const _gujarati = {
   'Bulk order': 'મોટો ઓર્ડર',
   'Office snack order': 'ઓફિસ માટે નાસ્તાનો ઓર્ડર',
   'Celebration order': 'ઉજવણીનો ઓર્ડર',
+  'Birthday cake preorder': 'જન્મદિવસની કેકનો આગોતરો ઓર્ડર',
+  'Festival hamper order': 'તહેવારના હેમ્પરનો ઓર્ડર',
   'Special order': 'ખાસ ઓર્ડર',
   'Pending': 'બાકી',
   'In progress': 'ચાલુ છે',
@@ -586,4 +590,6 @@ const _gujarati = {
       '2 થી 32 અક્ષરો, આંકડા, - અથવા _ લખો.',
   'Select a product and 2 to 20 total component units.':
       'એક ઉત્પાદન અને કુલ 2 થી 20 ઘટક એકમો પસંદ કરો.',
+  'Set the combo selling price at or above its total component cost.':
+      'કોમ્બોની વેચાણ કિંમત તેના ઘટકોના કુલ ખર્ચ જેટલી કે તેથી વધુ રાખો.',
 };

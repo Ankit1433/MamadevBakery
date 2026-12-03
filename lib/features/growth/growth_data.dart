@@ -1,8 +1,10 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../customer/localization.dart';
 
 const growthFlagLabels = {
   'coupons': 'Coupons',
@@ -87,8 +89,10 @@ final growthPurchaseSuggestionsProvider =
     FutureProvider.autoDispose<GrowthPurchaseSuggestions>((ref) async {
       final client = ref.watch(connectedClientProvider);
       final user = ref.watch(userProvider).valueOrNull;
-      final enabled =
-          ref.watch(growthFlagsProvider).valueOrNull?.personalizedCatalogue;
+      final enabled = ref
+          .watch(growthFlagsProvider)
+          .valueOrNull
+          ?.personalizedCatalogue;
       if (client == null || user == null || user.isAdmin || enabled != true) {
         return const GrowthPurchaseSuggestions();
       }
@@ -168,6 +172,32 @@ const growthEnquiryLabels = {
   'bulk': 'Bulk order',
   'office': 'Office snack order',
   'celebration': 'Celebration order',
+  'birthday': 'Birthday cake preorder',
+  'festival': 'Festival hamper order',
+};
+
+String growthEnquiryCopy(BuildContext context, String english) {
+  final translation = _enquiryTranslations[english];
+  return translation == null
+      ? cx(context, english)
+      : customerLocalized(
+          context,
+          english: english,
+          gujarati: translation.$1,
+          hindi: translation.$2,
+        );
+}
+
+const _enquiryTranslations = {
+  'Birthday cake preorder': (
+    'જન્મદિવસની કેકનો આગોતરો ઓર્ડર',
+    'जन्मदिन के केक का प्रीऑर्डर',
+  ),
+  'Festival hamper order': (
+    'તહેવારના હેમ્પરનો ઓર્ડર',
+    'त्योहार के हैम्पर का ऑर्डर',
+  ),
+  'Choose a requested date': ('જોઈતી તારીખ પસંદ કરો', 'चाही गई तारीख़ चुनें'),
 };
 
 const growthEnquiryStatuses = {

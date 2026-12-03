@@ -133,7 +133,7 @@ begin
 end;
 $$;
 select public.place_order('{
-  "items":{"20000000-0000-0000-0000-000000000007":1},"fulfillment":"pickup",
+  "items":{"20000000-0000-0000-0000-000000000007":2},"fulfillment":"pickup",
   "request_id":"growth-use-global-coupon","coupon":"GROWTHQA"
 }') ->> 'id' as second_coupon_order;
 
@@ -183,7 +183,7 @@ begin
 end;
 $$;
 select public.place_order('{
-  "items":{"20000000-0000-0000-0000-000000000007":1},"fulfillment":"pickup",
+  "items":{"20000000-0000-0000-0000-000000000007":2},"fulfillment":"pickup",
   "request_id":"growth-coupon-released","coupon":"GROWTHQA"
 }') ->> 'id' as reused_released_coupon;
 set local request.jwt.claim.sub = '96000000-0000-0000-0000-000000000003';

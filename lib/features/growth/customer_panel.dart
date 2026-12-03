@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../customer/localization.dart';
+import 'birthday_preferences.dart';
 import 'growth_data.dart';
 
 class GrowthCustomerPanel extends ConsumerStatefulWidget {
@@ -70,22 +71,31 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
   Widget build(BuildContext context) {
     final user = ref.watch(userProvider).valueOrNull;
     final flags = ref.watch(growthFlagsProvider).valueOrNull;
-    if (user == null || flags?.hasCustomerPanel != true) {
+    if (user == null) {
       return const SizedBox.shrink();
     }
-    return ref
-        .watch(growthCustomerDataProvider)
-        .when(
-          loading: () => const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Center(child: CircularProgressIndicator()),
-          ),
-          error: (_, _) => TextButton(
-            onPressed: () => ref.invalidate(growthCustomerDataProvider),
-            child: Text(cx(context, 'Reload bakery rewards and requests')),
-          ),
-          data: (data) => _content(flags!, data),
-        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const GrowthBirthdayPreferences(),
+        if (flags?.hasCustomerPanel == true)
+          ref
+              .watch(growthCustomerDataProvider)
+              .when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (_, _) => TextButton(
+                  onPressed: () => ref.invalidate(growthCustomerDataProvider),
+                  child: Text(
+                    cx(context, 'Reload bakery rewards and requests'),
+                  ),
+                ),
+                data: (data) => _content(flags!, data),
+              ),
+      ],
+    );
   }
 
   Widget _content(GrowthFlags flags, Map<String, dynamic> data) {
@@ -223,7 +233,7 @@ class _GrowthCustomerPanelState extends ConsumerState<GrowthCustomerPanel> {
                 for (final enquiry in enquiries)
                   ListTile(
                     title: Text(
-                      cx(
+                      growthEnquiryCopy(
                         context,
                         growthEnquiryLabels[growthText(enquiry, 'kind')] ??
                             'Special order',
@@ -338,6 +348,7 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
   final _phone = TextEditingController();
   String _kind = 'bulk';
   DateTime? _date;
+  bool get _needsDate => _kind == 'birthday' || _kind == 'festival';
 
   @override
   void dispose() {
@@ -378,7 +389,7 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
                   for (final entry in growthEnquiryLabels.entries)
                     DropdownMenuItem(
                       value: entry.key,
-                      child: Text(cx(context, entry.value)),
+                      child: Text(growthEnquiryCopy(context, entry.value)),
                     ),
                 ],
                 onChanged: (value) => setState(() => _kind = value ?? _kind),
@@ -422,7 +433,12 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
                 onPressed: _chooseDate,
                 label: Text(
                   _date == null
-                      ? cx(context, 'Requested date (optional)')
+                      ? growthEnquiryCopy(
+                          context,
+                          _needsDate
+                              ? 'Choose a requested date'
+                              : 'Requested date (optional)',
+                        )
                       : growthDate(_date!),
                 ),
               ),
@@ -437,15 +453,17 @@ class _EnquiryDialogState extends State<_EnquiryDialog> {
         child: Text(cx(context, 'Back')),
       ),
       FilledButton(
-        onPressed: () {
-          if (_form.currentState?.validate() != true) return;
-          Navigator.pop(context, {
-            'p_kind': _kind,
-            'p_message': _message.text.trim(),
-            'p_contact': _phone.text.trim(),
-            'p_needed_on': _date == null ? null : growthDate(_date!),
-          });
-        },
+        onPressed: _needsDate && _date == null
+            ? null
+            : () {
+                if (_form.currentState?.validate() != true) return;
+                Navigator.pop(context, {
+                  'p_kind': _kind,
+                  'p_message': _message.text.trim(),
+                  'p_contact': _phone.text.trim(),
+                  'p_needed_on': _date == null ? null : growthDate(_date!),
+                });
+              },
         child: Text(cx(context, 'Send request')),
       ),
     ],
