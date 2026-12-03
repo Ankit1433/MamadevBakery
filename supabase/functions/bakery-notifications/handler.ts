@@ -11,8 +11,8 @@ type Delivery = {
   lease_id: string;
   token: string;
   language: Language;
-  order_id: string;
-  order_status: string;
+  order_id: string | null;
+  order_status: string | null;
   notification_id: string;
 };
 
@@ -68,7 +68,45 @@ const statusBodies: Record<string, [string, string, string]> = {
     "आपका ऑर्डर पूरा हो गया है।",
   ],
 };
+const optionalCopy: Record<
+  "birthday" | "promotion",
+  Record<Language, { title: string; body: string }>
+> = {
+  birthday: {
+    en: {
+      title: "Birthday reminder",
+      body: "The bakery can help with your celebration.",
+    },
+    gu: {
+      title: "જન્મદિવસની યાદ અપાવે છે",
+      body: "ઉજવણી માટે બેકરી તમારી મદદ કરી શકે છે.",
+    },
+    hi: {
+      title: "जन्मदिन की याद",
+      body: "बेकरी आपके जश्न की तैयारी में मदद कर सकती है।",
+    },
+  },
+  promotion: {
+    en: {
+      title: "Bakery offer",
+      body: "Open your profile in the bakery app for the offer code.",
+    },
+    gu: {
+      title: "બેકરીની ઑફર",
+      body: "ઑફર કોડ માટે બેકરી ઍપમાં તમારી પ્રોફાઇલ ખોલો.",
+    },
+    hi: {
+      title: "बेकरी का ऑफ़र",
+      body: "ऑफ़र कोड के लिए बेकरी ऐप में अपनी प्रोफ़ाइल खोलें।",
+    },
+  },
+};
+
 function notificationCopy(delivery: Delivery) {
+  const status = delivery.order_status ?? "";
+  if (status === "promotion" || status === "birthday") {
+    return optionalCopy[status][delivery.language] ?? optionalCopy[status].en;
+  }
   const localized = copy[delivery.language] ?? copy.en;
   const index = delivery.language === "gu"
     ? 1
@@ -77,7 +115,7 @@ function notificationCopy(delivery: Delivery) {
     : 0;
   return {
     ...localized,
-    body: statusBodies[delivery.order_status]?.[index] ?? localized.body,
+    body: statusBodies[status]?.[index] ?? localized.body,
   };
 }
 
@@ -160,13 +198,13 @@ async function accessToken(
   return result.access_token;
 }
 
-function appLink(raw: string, orderId: string): string | undefined {
+function appLink(raw: string, orderId: string | null): string | undefined {
   if (!raw) return undefined;
   const url = new URL(raw);
   if (url.protocol !== "https:" || url.username || url.password) {
     throw new Error("Notification app URL must use HTTPS");
   }
-  url.hash = `/orders/${encodeURIComponent(orderId)}`;
+  url.hash = orderId ? `/orders/${encodeURIComponent(orderId)}` : "/profile";
   return url.toString();
 }
 
@@ -269,7 +307,7 @@ export async function dispatch(
 
   try {
     const account = readAccount(accountJson);
-    appLink(appUrl, "");
+    appLink(appUrl, null);
     const deliveries = await rpc<Delivery[]>(
       "claim_bakery_notification_deliveries",
       { p_limit: 20 },
@@ -278,6 +316,7 @@ export async function dispatch(
 
     const bearer = await accessToken(account, transport).catch(() => null);
     let processed = 0;
+    let failed = 0;
     for (let offset = 0; offset < deliveries.length; offset += 5) {
       await Promise.all(
         deliveries.slice(offset, offset + 5).map(async (delivery) => {
@@ -286,25 +325,33 @@ export async function dispatch(
             p_lease: delivery.lease_id,
             p_token: delivery.token,
           };
-          const active = await rpc<boolean>(
-            "bakery_notification_delivery_active",
-            key,
-          );
-          if (!active) return;
-          const result: Result = bearer
-            ? await send(delivery, account, bearer, appUrl, transport)
-            : { outcome: "retry", detail: "FCM_AUTHORIZATION" };
-          if (
-            await rpc<boolean>("finish_bakery_notification_delivery", {
-              ...key,
-              p_result: result.outcome,
-              p_detail: result.detail,
-            })
-          ) processed += 1;
+          try {
+            const active = await rpc<boolean>(
+              "bakery_notification_delivery_active",
+              key,
+            );
+            if (!active) return;
+            const result: Result = bearer
+              ? await send(delivery, account, bearer, appUrl, transport)
+              : { outcome: "retry", detail: "FCM_AUTHORIZATION" };
+            if (
+              await rpc<boolean>("finish_bakery_notification_delivery", {
+                ...key,
+                p_result: result.outcome,
+                p_detail: result.detail,
+              })
+            ) processed += 1;
+          } catch {
+            // Let the lease expire for this delivery so the others can finish.
+            failed += 1;
+          }
         }),
       );
     }
-    return Response.json({ processed });
+    return Response.json(
+      { processed, failed, provider_authorized: bearer !== null },
+      { status: failed || !bearer ? 502 : 200 },
+    );
   } catch {
     // Device tokens, customer data and provider error bodies never enter logs.
     return Response.json({ error: "Unable to process messaging queue" }, {

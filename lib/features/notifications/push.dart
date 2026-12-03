@@ -52,8 +52,18 @@ FirebaseOptions? get _options {
 }
 
 class PushPreferences {
-  const PushPreferences({this.available = false, this.registered = false});
-  final bool available, registered;
+  const PushPreferences({
+    this.available = false,
+    this.registered = false,
+    this.offersAvailable = false,
+    this.offersEnabled = false,
+    this.birthdayAvailable = false,
+  });
+  final bool available,
+      registered,
+      offersAvailable,
+      offersEnabled,
+      birthdayAvailable;
 }
 
 class BakeryNotification {
@@ -65,6 +75,8 @@ class BakeryNotification {
     required this.read,
     this.orderId,
     this.status,
+    this.kind = 'order',
+    this.offerCode,
   });
 
   factory BakeryNotification.fromRow(Map<String, dynamic> row) {
@@ -76,6 +88,8 @@ class BakeryNotification {
       createdAt: DateTime.parse(row['created_at'] as String),
       read: row['read_at'] != null,
       orderId: row['order_id'] as String?,
+      kind: row['notification_kind'] as String? ?? 'order',
+      offerCode: row['offer_code'] as String?,
       status: OrderStatus.values.where((entry) {
         final snake = entry.name.replaceAllMapped(
           RegExp(r'[A-Z]'),
@@ -86,8 +100,8 @@ class BakeryNotification {
     );
   }
 
-  final String id, title, body;
-  final String? orderId;
+  final String id, title, body, kind;
+  final String? orderId, offerCode;
   final OrderStatus? status;
   final DateTime createdAt;
   final bool read;
@@ -121,13 +135,16 @@ class OrderPushService {
 
   static const _installationKey = 'bakery.push.installation.v1';
   static const _consentedUserKey = 'bakery.push.consented-user.v1';
-  static const _notificationFields =
+  static const _orderNotificationFields =
       'id,title,body,created_at,read_at,order_id,order_status';
+  static const _notificationFields =
+      '$_orderNotificationFields,notification_kind,offer_code';
 
   final SupabaseClient _client;
   Future<String>? _installation;
   Future<FirebaseMessaging>? _messaging;
   String? _consentedUser;
+  bool _legacyInbox = false;
 
   bool get configured => _options != null;
 
@@ -157,11 +174,22 @@ class OrderPushService {
               params: {'p_installation': await _installationId()},
             )
             as Map;
+    if (result.containsKey('offers_available')) _legacyInbox = false;
     final registered = result['registered'] == true;
     if (registered) _consentedUser = _client.auth.currentUser?.id;
     return PushPreferences(
       available: result['available'] == true,
       registered: registered,
+      offersAvailable: result['offers_available'] == true,
+      offersEnabled: result['offers_enabled'] == true,
+      birthdayAvailable: result['birthday_available'] == true,
+    );
+  }
+
+  Future<void> setOfferConsent(bool enabled) async {
+    await _client.rpc(
+      'set_bakery_offer_consent',
+      params: {'p_enabled': enabled},
     );
   }
 
@@ -310,21 +338,35 @@ class OrderPushService {
     }
   }
 
-  Future<List<BakeryNotification>> notifications() async =>
-      (await _client
-              .from('notifications')
-              .select(_notificationFields)
-              .order('created_at', ascending: false)
-              .limit(30))
-          .map(BakeryNotification.fromRow)
-          .toList();
+  Future<T> _readInbox<T>(Future<T> Function(String fields) read) async {
+    if (!_legacyInbox) {
+      try {
+        return await read(_notificationFields);
+      } on PostgrestException catch (error) {
+        if (error.code != '42703' && error.code != 'PGRST204') rethrow;
+        // Existing deployments can keep reading order notices before upgrading.
+        _legacyInbox = true;
+      }
+    }
+    return read(_orderNotificationFields);
+  }
+
+  Future<List<BakeryNotification>> notifications() async => (await _readInbox(
+    (fields) => _client
+        .from('notifications')
+        .select(fields)
+        .order('created_at', ascending: false)
+        .limit(30),
+  )).map(BakeryNotification.fromRow).toList();
 
   Future<BakeryNotification?> notification(String id) async {
-    final row = await _client
-        .from('notifications')
-        .select(_notificationFields)
-        .eq('id', id)
-        .maybeSingle();
+    final row = await _readInbox(
+      (fields) => _client
+          .from('notifications')
+          .select(fields)
+          .eq('id', id)
+          .maybeSingle(),
+    );
     return row == null ? null : BakeryNotification.fromRow(row);
   }
 

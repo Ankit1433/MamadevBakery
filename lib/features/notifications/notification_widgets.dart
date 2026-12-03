@@ -141,14 +141,13 @@ class _CustomerPushBridgeState extends ConsumerState<CustomerPushBridge> {
     if (id is! String || id.length != 36) return;
     try {
       final notice = await service.notification(id);
-      if (!mounted ||
-          !_isCurrent(userId, revision) ||
-          notice?.orderId == null) {
-        return;
-      }
+      if (!mounted || !_isCurrent(userId, revision) || notice == null) return;
       unawaited(service.markRead(id).catchError((Object _) {}));
       ref.invalidate(bakeryNotificationsProvider);
-      context.go(BakeryRoutes.order(notice!.orderId!));
+      final orderId = notice.orderId;
+      context.go(
+        orderId == null ? BakeryRoutes.profile : BakeryRoutes.order(orderId),
+      );
     } catch (_) {
       // An expired or other account's notification cannot open an order.
     }
@@ -185,20 +184,23 @@ class _OrderNotificationsPanelState
 
   Future<void> _toggle(OrderPushService service, bool registered) async {
     final user = ref.read(userProvider).valueOrNull;
-    if (_busy || user == null) return;
+    if (user == null) return;
+    final locale = ref.read(customerLocaleProvider).languageCode;
+    await _update(
+      () => registered
+          ? service.disable()
+          : service.enable(userId: user.id, locale: locale),
+    );
+  }
+
+  Future<void> _update(Future<void> Function() change) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (registered) {
-        await service.disable();
-      } else {
-        await service.enable(
-          userId: user.id,
-          locale: ref.read(customerLocaleProvider).languageCode,
-        );
-      }
+      await change();
       if (mounted) ref.invalidate(pushPreferencesProvider);
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
@@ -226,7 +228,11 @@ class _OrderNotificationsPanelState
           ],
         ),
       ),
-      data: (settings) => settings.available || settings.registered
+      data: (settings) =>
+          settings.available ||
+              settings.registered ||
+              settings.offersEnabled ||
+              settings.birthdayAvailable
           ? Padding(
               padding: const EdgeInsets.only(top: 15),
               child: BakeryPanel(
@@ -234,18 +240,28 @@ class _OrderNotificationsPanelState
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      cx(context, 'Order updates'),
+                      settings.birthdayAvailable ||
+                              settings.offersAvailable ||
+                              settings.offersEnabled
+                          ? customerLocalized(
+                              context,
+                              english: 'Notifications',
+                              gujarati: 'સૂચનાઓ',
+                              hindi: 'सूचनाएँ',
+                            )
+                          : cx(context, 'Order updates'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      cx(
-                        context,
-                        service.configured
-                            ? 'Allow order updates on this device. You can turn them off at any time.'
-                            : 'Push is unavailable on this device. Order updates are available in the app.',
+                    if (settings.available || settings.registered)
+                      Text(
+                        cx(
+                          context,
+                          service.configured
+                              ? 'Allow order updates on this device. You can turn them off at any time.'
+                              : 'Push is unavailable on this device. Order updates are available in the app.',
+                        ),
                       ),
-                    ),
                     if ((service.configured && settings.available) ||
                         settings.registered)
                       Align(
@@ -270,6 +286,36 @@ class _OrderNotificationsPanelState
                           ),
                         ),
                       ),
+                    if (settings.offersAvailable || settings.offersEnabled)
+                      SwitchListTile.adaptive(
+                        key: const ValueKey('offer-notification-consent'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          customerLocalized(
+                            context,
+                            english: 'Bakery offers',
+                            gujarati: 'બેકરીની ઑફરો',
+                            hindi: 'बेकरी के ऑफ़र',
+                          ),
+                        ),
+                        subtitle: Text(
+                          customerLocalized(
+                            context,
+                            english:
+                                'Receive occasional coupon alerts on devices where push is enabled.',
+                            gujarati:
+                                'જ્યાં પુશ ચાલુ છે તે ઉપકરણો પર ક્યારેક કૂપનની સૂચના મેળવો.',
+                            hindi:
+                                'पुश चालू होने वाले डिवाइस पर कभी-कभी कूपन की सूचना पाएँ।',
+                          ),
+                        ),
+                        value: settings.offersEnabled,
+                        onChanged: _busy
+                            ? null
+                            : (enabled) => _update(
+                                () => service.setOfferConsent(enabled),
+                              ),
+                      ),
                     if (_error case final message?)
                       Text(
                         cx(context, message),
@@ -277,7 +323,12 @@ class _OrderNotificationsPanelState
                           color: Theme.of(context).colorScheme.error,
                         ),
                       ),
-                    if (settings.available) const _OrderInbox(),
+                    if (settings.available || settings.birthdayAvailable)
+                      _NotificationInbox(
+                        includeOtherNotices:
+                            settings.birthdayAvailable ||
+                            settings.offersAvailable,
+                      ),
                   ],
                 ),
               ),
@@ -287,8 +338,10 @@ class _OrderNotificationsPanelState
   }
 }
 
-class _OrderInbox extends ConsumerWidget {
-  const _OrderInbox();
+class _NotificationInbox extends ConsumerWidget {
+  const _NotificationInbox({required this.includeOtherNotices});
+
+  final bool includeOtherNotices;
 
   Future<void> _view(
     BuildContext context,
@@ -297,7 +350,7 @@ class _OrderInbox extends ConsumerWidget {
   ) async {
     final service = ref.read(pushServiceProvider);
     final orderId = notice.orderId;
-    if (orderId == null || service == null) return;
+    if (service == null) return;
     if (!notice.read) {
       unawaited(
         service
@@ -308,7 +361,48 @@ class _OrderInbox extends ConsumerWidget {
             .catchError((Object _) {}),
       );
     }
-    context.push(BakeryRoutes.order(orderId));
+    if (orderId != null) context.push(BakeryRoutes.order(orderId));
+  }
+
+  String _title(BuildContext context, BakeryNotification notice) =>
+      switch (notice.kind) {
+        'promotion' => customerLocalized(
+          context,
+          english: 'Bakery offer',
+          gujarati: 'બેકરીની ઑફર',
+          hindi: 'बेकरी का ऑफ़र',
+        ),
+        'birthday' => customerLocalized(
+          context,
+          english: 'Birthday reminder',
+          gujarati: 'જન્મદિવસની યાદ',
+          hindi: 'जन्मदिन की याद',
+        ),
+        _ => cx(context, notice.status?.label ?? notice.title),
+      };
+
+  String _details(BuildContext context, BakeryNotification notice) {
+    final day = MaterialLocalizations.of(
+      context,
+    ).formatShortDate(notice.createdAt.toLocal());
+    final code = notice.offerCode;
+    if (notice.kind == 'birthday') {
+      final text = customerLocalized(
+        context,
+        english: 'A birthday you saved is coming up this week.',
+        gujarati: 'તમે સાચવેલો એક જન્મદિવસ આ અઠવાડિયે છે.',
+        hindi: 'आपके सहेजे हुए जन्मदिनों में से एक इस हफ़्ते है।',
+      );
+      return '$text\n$day';
+    }
+    if (code == null) return day;
+    final text = customerLocalized(
+      context,
+      english: 'Use code $code at checkout.',
+      gujarati: 'ચેકઆઉટ વખતે $code કોડ વાપરો.',
+      hindi: 'चेकआउट पर $code कोड इस्तेमाल करें।',
+    );
+    return '$text\n$day';
   }
 
   @override
@@ -328,14 +422,25 @@ class _OrderInbox extends ConsumerWidget {
         children: [
           if (notices.isEmpty) ...[
             const SizedBox(height: 12),
-            Text(cx(context, 'No order updates yet')),
-            Text(
-              cx(
-                context,
-                'Updates appear when the bakery processes your order.',
+            if (includeOtherNotices)
+              Text(
+                customerLocalized(
+                  context,
+                  english: 'No notifications yet',
+                  gujarati: 'હજુ કોઈ સૂચના નથી',
+                  hindi: 'अभी कोई सूचना नहीं है',
+                ),
+              )
+            else ...[
+              Text(cx(context, 'No order updates yet')),
+              Text(
+                cx(
+                  context,
+                  'Updates appear when the bakery processes your order.',
+                ),
+                style: TextStyle(color: mutedColor(context)),
               ),
-              style: TextStyle(color: mutedColor(context)),
-            ),
+            ],
           ] else
             for (final notice in notices)
               ListTile(
@@ -346,16 +451,12 @@ class _OrderInbox extends ConsumerWidget {
                       : Icons.notifications_active_outlined,
                   semanticLabel: notice.read ? null : cx(context, 'New update'),
                 ),
-                title: Text(cx(context, notice.status?.label ?? notice.title)),
-                subtitle: Text(
-                  MaterialLocalizations.of(
-                    context,
-                  ).formatShortDate(notice.createdAt.toLocal()),
-                ),
+                title: Text(_title(context, notice)),
+                subtitle: Text(_details(context, notice)),
                 trailing: notice.orderId == null
                     ? null
                     : const Icon(Icons.chevron_right),
-                onTap: notice.orderId == null
+                onTap: notice.orderId == null && notice.read
                     ? null
                     : () => _view(context, ref, notice),
               ),

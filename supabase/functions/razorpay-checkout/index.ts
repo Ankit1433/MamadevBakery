@@ -108,8 +108,15 @@ async function processRefund(
 
 async function reconcile(
   api: SupabaseApi,
-  gateway: RazorpayApi,
+  env: Env,
+  transport: Transport,
 ): Promise<Response> {
+  let gateway: RazorpayApi | undefined;
+  try {
+    gateway = new RazorpayApi(env, transport);
+  } catch (error) {
+    if (!(error instanceof RequestError)) throw error;
+  }
   const pending = record(await api.rpc("list_razorpay_reconciliation", {}));
   const work: (() => Promise<void>)[] = [];
   for (const value of Array.isArray(pending.orders) ? pending.orders : []) {
@@ -128,6 +135,7 @@ async function reconcile(
       if (
         !reservation.creation_attempted_at && !reservation.provider_order_id
       ) return;
+      if (!gateway) return;
       const id = await bindIfNeeded(api, gateway, reservation);
       if (!id) return;
       const capture = await gateway.capturedForOrder(id);
@@ -137,7 +145,7 @@ async function reconcile(
   for (const payment of Array.isArray(pending.refunds) ? pending.refunds : []) {
     if (matches(payment, localId)) {
       work.push(async () => {
-        await processRefund(api, gateway, payment);
+        if (gateway) await processRefund(api, gateway, payment);
       });
     }
   }
@@ -155,7 +163,10 @@ async function reconcile(
       }
     }),
   );
-  return json({ checked: work.length, errors }, errors ? 503 : 200);
+  return json(
+    { checked: work.length, errors, gateway_configured: gateway !== undefined },
+    errors || !gateway ? 503 : 200,
+  );
 }
 
 export function checkoutHandler(env: Env, transport: Transport = fetch) {
@@ -168,8 +179,8 @@ export function checkoutHandler(env: Env, transport: Transport = fetch) {
     }
     try {
       const api = new SupabaseApi(env, transport);
-      const gateway = new RazorpayApi(env, transport);
       if (new URL(request.url).searchParams.get("action") === "callback") {
+        const gateway = new RazorpayApi(env, transport);
         const config = launchConfig(env);
         const form = new URLSearchParams(decode(await readBody(request, 8192)));
         const order = form.get("razorpay_order_id");
@@ -209,9 +220,10 @@ export function checkoutHandler(env: Env, transport: Transport = fetch) {
         ) {
           throw new RequestError(401, "Scheduler authorization is required");
         }
-        return await reconcile(api, gateway);
+        return await reconcile(api, env, transport);
       }
 
+      const gateway = new RazorpayApi(env, transport);
       if (body.action === "intent") {
         const config = launchConfig(env);
         if (!matches(body.ticket, /^[a-f0-9]{64}$/)) {

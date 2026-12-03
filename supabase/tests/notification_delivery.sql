@@ -15,8 +15,8 @@ select public.enable_bakery_push(
 
 do $$
 begin
-  if public.bakery_push_preferences('29000000-0000-0000-0000-000000000001')
-    <> '{"available":true,"registered":true}'::jsonb then
+  if not (public.bakery_push_preferences('29000000-0000-0000-0000-000000000001')
+    @> '{"available":true,"registered":true}'::jsonb) then
     raise exception 'Successful consent did not register the installation.';
   end if;
 end;

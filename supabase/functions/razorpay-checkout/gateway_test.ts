@@ -397,3 +397,48 @@ Deno.test("scheduler authenticates, expires old holds and reports inconclusive p
   assert(paths[1] === "/rest/v1/rpc/expire_razorpay_order");
   assert((await response.json()).errors === 1);
 });
+
+Deno.test("scheduler still releases expired inventory when Razorpay cannot be configured", async () => {
+  const transport = route((url) => {
+    switch (url.pathname) {
+      case "/rest/v1/rpc/list_razorpay_reconciliation":
+        return json({
+          refunds: [storePayment],
+          orders: [{
+            order_id: storeOrder,
+            expires_at: "2020-01-01T00:00:00.000Z",
+            receipt,
+            provider_order_id: "order_TestOrder",
+            amount: 4500,
+          }],
+        });
+      case "/rest/v1/rpc/expire_razorpay_order":
+        return json(true);
+      default:
+        throw new Error(`Unexpected path ${url.pathname}`);
+    }
+  });
+  let released = 0;
+  const handle = checkoutHandler(
+    (name) => name === "RAZORPAY_KEY_SECRET" ? undefined : environment[name],
+    (input, init) => {
+      if (String(input).endsWith("/expire_razorpay_order")) released++;
+      return transport(input, init);
+    },
+  );
+  assert((await handle(req("reconcile"))).status === 401);
+  assert(released === 0);
+  const response = await handle(
+    new Request(environment.RAZORPAY_CALLBACK_URL, {
+      method: "POST",
+      body: '{"action":"reconcile"}',
+      headers: {
+        "x-bakery-reconcile-secret": environment.RAZORPAY_RECONCILE_SECRET,
+      },
+    }),
+  );
+  assert(response.status === 503);
+  assert(Number(released) === 1);
+  const report = await response.json();
+  assert(report.gateway_configured === false && report.errors === 0);
+});
