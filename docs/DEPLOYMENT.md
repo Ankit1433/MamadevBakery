@@ -27,7 +27,7 @@ The web build script validates the backend pair and rejects a secret/service-rol
 
 ## Roll out to the existing Supabase staging project
 
-Keep the existing staging project reference and take a recoverable backup. Its first 14 migration versions are already recorded. Check the target project and pending versions before applying the incremental migrations. Apply from the reviewed `work` revision and omit `--include-seed` so existing products, stock and orders are preserved.
+Keep the existing staging project reference and take a recoverable backup. The last operator report confirmed the first 21 migration versions. A database that has already received v1.2.0 has 30. Check the target project and pending versions before applying the incremental migrations. Apply from the reviewed `work` revision and omit `--include-seed` so existing products, stock and orders are preserved.
 
 ```sh
 supabase login
@@ -45,7 +45,21 @@ Export `SUPABASE_PROJECT_REF` and the staging `SUPABASE_PUBLISHABLE_KEY` for the
 
 For Mamadev Bakery’s existing staging project, use the consolidated local rollout. It verifies a restored backup before applying, confirms the deployment and keeps credentials on the operator machine or in Supabase. [Staging operator runbook](STAGING_RUNBOOK.md)
 
-If using the Supabase SQL Editor instead of the CLI, download `MamadevBakery-Staging-Upgrade-1.2.0.sql` from the release assets. Take a recoverable backup, open the verified staging project and run the entire file in a new query. The file checks the exact baseline migration history, applies the nine additive migrations in a transaction, and records them in the CLI migration history. The prerequisite is the complete 21-migration baseline. Verify the result shows 30 migrations. The SQL updates only the database. Review deployed Edge Function versions separately using the CLI or the staging workflow. The v1.2.0 application changes retain the three existing functions.
+The versioned release offers two standalone SQL Editor files. Choose by the exact migration history on the target.
+
+| Database history | Incremental file |
+| --- | --- |
+| Original 21 hosted migrations | `MamadevBakery-Staging-Upgrade-1.3.0-from-21.sql` |
+| All 30 v1.2.0 migrations | `MamadevBakery-Staging-Upgrade-1.3.0-from-30.sql` |
+
+After staging rollout approval and a restorable backup, open a new SQL Editor query in the confirmed project and execute the chosen file in full. Both files guard the ordered history, run in one transaction, preserve existing rows and skip sample seed. Each file records new versions in the Supabase CLI history, then reloads PostgREST. The alternative file and replay are rejected. Compare the displayed migration count with the release notes. Use the CLI dry run and confirm the Edge Function revisions separately.
+
+Generate both artifacts from a reviewed source revision with the repo's release script.
+
+```sh
+deploy/build_incremental_sql.sh 7018197e79bcd96974d2ca50868128a03fcb71f7 HEAD > MamadevBakery-Staging-Upgrade-1.3.0-from-21.sql
+deploy/build_incremental_sql.sh 802e3fdbafca4ab12d006fbf716336ef5b548e9a HEAD > MamadevBakery-Staging-Upgrade-1.3.0-from-30.sql
+```
 
 ### Auth and staff setup
 
@@ -179,7 +193,7 @@ Use the manual **Staging build candidates** GitHub Actions workflow to exercise 
 
 ```sh
 export BAKERY_BUNDLETOOL_JAR=/path/to/verified-bundletool.jar
-deploy/verify_android_release.sh ./new.apk ./new.aab ./previous.apk 1.2.0 4
+deploy/verify_android_release.sh ./new.apk ./new.aab ./previous.apk 1.3.0 5
 deploy/staging_release_notes.sh PREVIOUS_SOURCE_REVISION HEAD > RELEASE_NOTES.md
 ```
 

@@ -33,8 +33,8 @@
 
 ## Shop and builds
 
-- [ ] Confirm the existing staging project reports the expected 21-to-30 upgrade, then enable one advanced feature at a time during staff acceptance.
-- [ ] On an affordable ARM64 phone, install over v1.1.1 using the GitHub update prompt. Verify the existing login and app data survive. Try TalkBack and large text.
+- [ ] Read the exact migration history in the authorized staging project. Exercise the matching v1.3.0 upgrade from 21 or 30 in a restored copy first. Confirm the final count and the correct Edge Function revisions in the rollout record, then enable one feature at a time.
+- [ ] On an affordable ARM64 phone, install over v1.2.0 using the GitHub update prompt. Verify the existing login and app data survive. Try TalkBack and large text.
 - [ ] Test a held and a provisional counter draft through airplane mode, process restart and reconnect. Check a competing purchase for one remaining item, a full counter return, a credit note and daily cash close.
 - [ ] Check 58 mm and 80 mm print output on the shop’s actual Android Print Service over each printer connection used. Scan a generated barcode and compare it with the catalogue.
 - [ ] Reconcile one closing day against paper receipts, supplier invoices, expenses, inventory counts and Udhar balances. Check report grouping and round-tripping spreadsheet exports on the shop computer.
@@ -44,6 +44,21 @@
 - [ ] Use a release signing keystore and upload key for Android. Verify signed APK and AAB outputs and run a checkout and camera/notification smoke test on affordable hardware.
 - [ ] Build and sign iOS with Xcode and the intended bundle identifier. Verify permissions and checkout on a device. The bundled Firebase dependencies require iOS 15 or later.
 - [ ] Run static analysis, Flutter tests, PostgreSQL role and concurrency regressions, browser checkout and the web size check. Record the artifact version and roll-back version.
+
+
+## v1.3.0 hosted and physical acceptance
+
+| Check | How to verify |
+| --- | --- |
+| Same-signature update | On an affordable ARM64 Android phone with v1.2.0, open the shop, use the GitHub update prompt, verify version 1.3.0 build 5, then confirm the existing sign-in and saved data survive. Repeat with large text and TalkBack. |
+| Interrupted counter session | Hold a sale, disconnect before synchronization, close the app, reopen it and reconnect. Confirm a single order, charge and stock movement. Test a competing checkout against the last item. |
+| Returns and drawer | Return part of an item line, attempt to exceed the original quantity in another staff session, and compare the credit note with the daily cash close. Check both directions of a paid exchange and test store credit and Udhar against the correct customer. |
+| Units, invoices and receipts | Compare pack and base quantities and actual stock. Check receipt and credit note output on the shop printer. Review GST and HSN settings and wording with a qualified professional before commercial use. |
+| Growth and privacy | Use two confirmed customer accounts. Verify individual baskets, settlement, and permission boundaries. Verify opt-out suppresses cart reminders. Test payment-provider behavior only during an approved test window. |
+| Onboarding and inventory | Preview a product import and opening stock, verify failures do not leave partial rows, and reconcile imported batches to a physical count. Walk a shop owner through setup in their preferred language. |
+| Analytics and localization | Compare one day with the till and invoices, set a daily target, inspect insufficient-history messages, and walk through customer and shop workflows in English, Gujarati and Hindi. |
+| Connectivity and hardware | Test queued actions over slow Wi-Fi and mobile data, cold restart offline, camera/manual barcode fallback, and 58 mm and 80 mm print output on installed hardware. |
+| Operator changes | Verify the restore drill and rollback plan, use disposable test accounts, and record evidence before enabling a payment provider, notifications, hosted backups or public Web hosting. |
 
 ## Go-live and recovery
 
