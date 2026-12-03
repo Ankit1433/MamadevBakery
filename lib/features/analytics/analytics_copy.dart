@@ -45,9 +45,13 @@ const _copyByMessage = <String, (String, String)>{
     'વિશ્લેષણની કાર્યવાહી થઈ નહીં. ફરી પ્રયાસ કરો.',
     'विश्लेषण की कार्रवाई विफल रही। फिर कोशिश करें।',
   ),
-  'Paid, completed sales and recorded refunds in Surat time.': (
-    'ચૂકવાયેલા અને પૂર્ણ વેચાણ તથા નોંધાયેલા રિફંડ સુરતના સમય મુજબ છે.',
-    'भुगतान किए गए पूर्ण ऑर्डर और दर्ज रिफंड सूरत के स्थानीय समय में हैं।',
+  'Completed sales and recorded refunds in Surat time.': (
+    'પૂર્ણ થયેલાં વેચાણ અને નોંધાયેલા રિફંડ સુરતના સમય મુજબ છે.',
+    'पूरी हुई बिक्री और दर्ज रिफ़ंड सूरत के स्थानीय समय के अनुसार हैं।',
+  ),
+  'Product and category sales and margins are before refunds.': (
+    'વસ્તુ અને વર્ગના વેચાણ અને નફામાં રિફંડ પહેલાંના આંકડા છે.',
+    'उत्पाद और श्रेणी की बिक्री तथा मार्जिन के आँकड़े रिफ़ंड से पहले के हैं।',
   ),
   'The operating estimate needs an expense ledger and a recorded cost for each selected delivery.': (
     'અંદાજ માટે ખર્ચ ખાતું અને દરેક પસંદ કરેલી ડિલિવરીનો નોંધાયેલ ખર્ચ જોઈએ.',
@@ -80,10 +84,6 @@ const _copyByMessage = <String, (String, String)>{
     'अनुमानित परिचालन परिणाम',
   ),
   'Recorded operating expenses': ('નોંધાયેલ સંચાલન ખર્ચ', 'दर्ज परिचालन खर्च'),
-  'Completed paid orders': (
-    'ચૂકવાયેલા પૂર્ણ ઓર્ડર',
-    'भुगतान किए गए पूर्ण ऑर्डर',
-  ),
   'Monthly sales target': ('માસિક વેચાણ લક્ષ્ય', 'मासिक बिक्री लक्ष्य'),
   'Edit target': ('લક્ષ્ય બદલો', 'लक्ष्य बदलें'),
   'Target in rupees': ('રૂપિયામાં લક્ષ્ય', 'लक्ष्य रुपये में'),
@@ -181,6 +181,10 @@ const _copyByMessage = <String, (String, String)>{
   'margin': ('નફો', 'लाभ'),
   'Daily shop summary': ('દુકાનનો દૈનિક સારાંશ', 'दुकान का दैनिक सारांश'),
   'Surat time': ('સુરતનો સમય', 'सूरत का समय'),
+  'Today’s totals are still in progress.': (
+    'આજના કુલ આંકડા હજુ બદલાઈ રહ્યાં છે.',
+    'आज के कुल आँकड़े अभी बदल रहे हैं।',
+  ),
   'Yesterday': ('ગઈકાલ', 'कल'),
   'Edit daily goals': ('દૈનિક લક્ષ્યો બદલો', 'दैनिक लक्ष्य बदलें'),
   'Refresh summary': ('સારાંશ તાજો કરો', 'सारांश ताज़ा करें'),
@@ -210,6 +214,10 @@ const _copyByMessage = <String, (String, String)>{
     'इस दिन के लिए राजस्व या मार्जिन लक्ष्य तय करें।',
   ),
   'Shop actions': ('દુકાનનાં કાર્યો', 'दुकान के काम'),
+  'Stock and open orders reflect the current shop.': (
+    'જથ્થો અને બાકી ઓર્ડર દુકાનની હાલની સ્થિતિ દર્શાવે છે.',
+    'स्टॉक और खुले ऑर्डर दुकान की मौजूदा स्थिति दिखाते हैं।',
+  ),
   'Orders to review in Fulfilment': (
     'ઓર્ડર પ્રક્રિયામાં તપાસવાના ઓર્ડર',
     'पूर्ति अनुभाग में समीक्षा के लिए ऑर्डर',

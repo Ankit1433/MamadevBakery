@@ -143,6 +143,8 @@ class _OwnerDailySummaryCardState extends ConsumerState<OwnerDailySummaryCard> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text('$day · ${_copy('Surat time')}'),
+            if (data['partial_day'] == true)
+              Text(_copy('Today’s totals are still in progress.')),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -213,6 +215,7 @@ class _OwnerDailySummaryCardState extends ConsumerState<OwnerDailySummaryCard> {
               _copy('Shop actions'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            Text(_copy('Stock and open orders reflect the current shop.')),
             if (needsFulfilment > 0)
               Text(
                 '$needsFulfilment · ${_copy('Orders to review in Fulfilment')}',

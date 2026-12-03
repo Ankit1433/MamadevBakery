@@ -96,9 +96,7 @@ Future<Uint8List> _analyticsPdf(
         ),
         pw.SizedBox(height: 8),
         pw.Text('${report['from']} – ${report['to']}'),
-        pw.Text(
-          copy('Paid, completed sales and recorded refunds in Surat time.'),
-        ),
+        pw.Text(copy('Completed sales and recorded refunds in Surat time.')),
         pw.Text(copy('Internal management report')),
         pw.SizedBox(height: 12),
         pw.TableHelper.fromTextArray(
@@ -114,11 +112,7 @@ Future<Uint8List> _analyticsPdf(
         ),
         pw.SizedBox(height: 8),
         pw.TableHelper.fromTextArray(
-          headers: [
-            copy('Period'),
-            copy('Net sales'),
-            copy('Completed paid orders'),
-          ],
+          headers: [copy('Period'), copy('Net sales'), copy('Completed sales')],
           data: [
             for (final period in _rows(report['trend']))
               [

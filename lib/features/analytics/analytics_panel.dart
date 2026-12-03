@@ -255,9 +255,7 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _copy('Paid, completed sales and recorded refunds in Surat time.'),
-        ),
+        Text(_copy('Completed sales and recorded refunds in Surat time.')),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
@@ -327,7 +325,7 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
               'Recorded operating expenses',
               _amount(summary['operating_expenses']),
             ),
-            _metric('Completed paid orders', '${_integer(summary['orders'])}'),
+            _metric('Completed sales', '${_integer(summary['orders'])}'),
           ],
         ),
         if (summary['operating_result'] == null)
@@ -377,11 +375,13 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
           'Product performance',
           _rows(report['products']),
           _productLine,
+          detail: 'Product and category sales and margins are before refunds.',
         ),
         _section(
           'Category performance',
           _rows(report['categories']),
           _productLine,
+          detail: 'Product and category sales and margins are before refunds.',
         ),
         _section(
           'Peak hours',
