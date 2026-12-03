@@ -40,6 +40,22 @@ begin
     raise exception 'The private schema is exposed to the client role';
   end if;
 
+  select c.oid::regclass::text into invalid_object
+  from pg_catalog.pg_class c
+  where c.relnamespace = 'bakery_private'::regnamespace
+    and c.relkind in ('r', 'p')
+    and (
+      not c.relrowsecurity
+      or has_table_privilege('anon', c.oid, 'DELETE, TRUNCATE')
+      or has_table_privilege('authenticated', c.oid, 'DELETE, TRUNCATE')
+      or has_any_column_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE')
+      or has_any_column_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE')
+    )
+  limit 1;
+  if found then
+    raise exception 'Private table % is missing row security or has client grants', invalid_object;
+  end if;
+
   foreach relation_name in array array[
     'roles', 'orders', 'payments', 'refunds', 'inventory_batches',
     'inventory_movements', 'store_settings', 'audit_logs'

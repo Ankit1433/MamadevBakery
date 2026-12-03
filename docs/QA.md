@@ -77,7 +77,7 @@ scripts/qa/web-docker-smoke.sh bakery-web:qa
 deno test --no-prompt supabase/functions
 ```
 
-SQL fixtures under `supabase/tests/*.sql` run in filename order. Each fixture should roll back its own changes to keep the suite independent. The final checkout race uses separate database sessions to observe actual stock locking. The optional restore drill repeats the suite after recovering a saved checkout. [Recovery guide](RECOVERY.md)
+SQL fixtures under `supabase/tests/*.sql` run in filename order. Each fixture should roll back its own changes to keep the suite independent. The checkout race uses separate database sessions to observe actual stock locking. With retail migrations installed, separate cashier sessions also try to return the same items, spend the same credit, and check out across a unit conversion change. The suite checks persisted credit, cash and stock totals, shopper isolation, and retries from a new database session. The optional restore drill repeats the suite after recovering a saved checkout. With upgrade verification enabled, it also uses the staging archive verifier on a populated local archive and rejects a tampered history and a mismatched project. [Recovery guide](RECOVERY.md)
 
 Live Razorpay payment and refund, FCM delivery, OCI hosting, and mobile distribution require their respective staging credentials, devices or infrastructure. The local checks exercise their business behavior with controlled data. [Deployment](DEPLOYMENT.md)
 

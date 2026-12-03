@@ -97,6 +97,11 @@ if [[ "$("$BAKERY_PSQL" -X -At -v ON_ERROR_STOP=1 \
   "$root/scripts/qa/db-regression.sh" --offline-counter
 fi
 
+if [[ -f "$root/supabase/migrations/20261201002010_counter_units_and_credit.sql" ]]; then
+  docker exec "$container" createdb -U postgres --template=postgres bakery_retail_races
+  BAKERY_QA_DATABASE=bakery_retail_races "$root/scripts/qa/retail-concurrency.sh"
+fi
+
 if "$verify_api"; then
   # Exercise the same explicit grants that new hosted projects need when automatic
   # API grants are off. The fixture identities exist only in this disposable stack.
@@ -159,4 +164,7 @@ $$;
 SQL
   BAKERY_QA_DATABASE=bakery_restore "$root/scripts/qa/db-regression.sh"
   echo 'Recovery drill restored a customer order, order history, inventory, and authorization controls.'
+  if "$verify_upgrade"; then
+    BAKERY_QA_DATABASE=bakery_upgrade_30 "$root/scripts/qa/staging-backup-fixture.sh"
+  fi
 fi
