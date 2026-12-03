@@ -75,6 +75,7 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/qa/db-docker.sh --verify-api --verify-restore
+      - run: scripts/qa/staging_rollout_test.sh
 
   edge:
     name: Edge Function tests

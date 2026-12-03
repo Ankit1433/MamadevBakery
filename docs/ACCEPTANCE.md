@@ -51,6 +51,12 @@ Use the committed Flutter lockfile and the commands in the QA guide. The browser
 
 The migration upgrade and release builds are ready for staging acceptance. Production readiness depends on the named hosted, provider and device checks, plus operator approval. [Staging deployment](DEPLOYMENT.md#roll-out-to-the-existing-supabase-staging-project)
 
+## Hosted staging rehearsal
+
+The versioned staging rollout script passed project and history guards, missing-backup rejection and ordered deployment checks with local CLI fixtures. A disposable database backup passed the restore verifier and wrong-project and tampering checks. The connected cash runner passed all four marked records with local GoTrue and PostgREST, including address and order isolation, deduction and cancellation restoration. The Web artifact passed local TLS and callback query logging checks. Scheduler setup passed a repeated-install test against PostgreSQL Cron-shaped fixtures.
+
+The hosted run still needs the operator’s Supabase connection, a verified backup from the actual project and separate test accounts. Hosted Auth email, HTTPS certificate trust, active scheduler jobs, real test providers and the Android hardware checks require their corresponding environments. [Staging operator runbook](STAGING_RUNBOOK.md)
+
 ## External setup before launch
 
 - Provide protected access to the existing staging Supabase project, verify a backup, then apply the incremental migrations without sample seed, deploy the Edge Functions and configure Auth URLs, sender and staff accounts.

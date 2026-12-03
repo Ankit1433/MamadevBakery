@@ -1,0 +1,16 @@
+services:
+  storefront:
+    image: mamadev-bakery:staging-${BAKERY_WEB_VERSION:?Set BAKERY_WEB_VERSION}
+    build:
+      context: ..
+      target: prebuilt
+    ports:
+      - '127.0.0.1:${BAKERY_LOOPBACK_PORT:-3000}:8080'
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

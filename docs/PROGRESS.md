@@ -63,3 +63,11 @@ The `work` branch included two README and screenshot commits after the Phase 2 h
 The operator confirmed the original hosted setup with 14 migrations and 12 sample products. The new 21-migration staging upgrade was verified locally with a pre-existing order and inventory. No migration or function deployment was made to the hosted project during this pass. Hosted staging workflows, provider dependencies and device checks are recorded in the [acceptance report](ACCEPTANCE.md).
 
 Flutter analysis, 30 Flutter tests, three integrated browser flows, PostgreSQL regression and four checkout races, the API and recovery drill, and ten mocked provider tests passed. GitHub Actions passed on the integrated application revision. The connected Web ZIP and signed Android APK and AAB were built from application source revision `25ca430`. The AAB includes ARM64, ARMv7 and x86-64. [Verified staging downloads](https://github.com/Ankit1433/MamadevBakery/tree/release-1.1.0-assets)
+
+## Hosted staging rollout preparation
+
+Added one local operator command for backup capture, a checksummed restore gate, the 14-to-21 migration rollout and deployment checks for the three Edge Functions. The rollout guard and sequencing passed with CLI fixtures. The exact restore verifier recovered a disposable archive and rejected a different project reference and a tampered archive. Capturing and restoring a backup from the managed project still requires authorized access.
+
+The cash acceptance runner passed connected pickup, cash on delivery, staff handoff and counter sales against disposable GoTrue, PostgREST and PostgreSQL. It checked order and address isolation, order retry, inventory deduction and cancellation restoration, then archived the fixture product. An unprivileged Nginx container and Caddy served the existing Web ZIP with local TLS, cache revalidation, and callback query redaction. Paused scheduler definitions passed repeated installation checks against local PostgreSQL Cron-shaped fixtures.
+
+The hosted API was blocked by the execution environment’s network policy and no Supabase management credentials were configured. Hosted backup, rollout, Auth, HTTPS, provider and device acceptance remain pending. The staging changes affect tooling and documentation. The signed 1.1.0 application artifacts are still current. [Operator runbook](STAGING_RUNBOOK.md)

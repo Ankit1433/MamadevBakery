@@ -106,5 +106,6 @@ Local demo mode retains the sample catalogue, cash checkout and counter workflow
 - [Implementation tracker](docs/PROGRESS.md) records integration and verification.
 - [QA guide](docs/QA.md) has browser, database and performance commands.
 - [Acceptance and test report](docs/ACCEPTANCE.md) records feature coverage and staging limitations.
+- [Staging operator runbook](docs/STAGING_RUNBOOK.md) covers the existing hosted project, backup, deployment and cash acceptance.
 - [Shop operations](docs/OPERATIONS.md) covers daily work.
 - [Production launch checklist](docs/LAUNCH_CHECKLIST.md) lists approvals, credentials and release checks.

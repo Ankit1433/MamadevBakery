@@ -1,0 +1,12 @@
+# Replace with the approved staging hostname. The Caddy service terminates TLS.
+staging.example.com {
+	header {
+		-Server
+		>Referrer-Policy no-referrer
+	}
+
+	reverse_proxy 127.0.0.1:3000 {
+		# The static server only needs the path. Auth callback queries stay in the browser.
+		rewrite {http.request.uri.path}?
+	}
+}
