@@ -5,6 +5,7 @@ do $$
 declare
   invalid_object text;
   relation_name text;
+  routine_name text;
 begin
   select c.relname into invalid_object
   from pg_catalog.pg_class c
@@ -57,6 +58,34 @@ begin
       or has_column_privilege('authenticated', 'public.products', 'cost', 'SELECT') then
     raise exception 'Clients must use the restricted catalogue RPC for product costs';
   end if;
+
+  foreach relation_name in array array[
+    'payments', 'refunds', 'payment_webhook_events', 'inventory_batches',
+    'inventory_movements', 'store_settings', 'audit_logs', 'cash_movements',
+    'cash_closings', 'suppliers', 'inventory_purchases', 'inventory_purchase_items'
+  ]
+  loop
+    if has_any_column_privilege('anon', format('public.%I', relation_name), 'SELECT')
+      or has_any_column_privilege(
+        'authenticated', format('public.%I', relation_name), 'SELECT'
+      ) then
+      raise exception 'Client roles can directly read protected table %', relation_name;
+    end if;
+  end loop;
+
+  foreach routine_name in array array[
+    'public.confirm_razorpay_capture(text,text,text,bigint,text)',
+    'public.list_razorpay_reconciliation()',
+    'public.generate_due_growth_recurring(integer)',
+    'public.claim_bakery_notification_deliveries(integer)'
+  ]
+  loop
+    if has_function_privilege('anon', routine_name, 'EXECUTE')
+      or has_function_privilege('authenticated', routine_name, 'EXECUTE')
+      or not has_function_privilege('service_role', routine_name, 'EXECUTE') then
+      raise exception 'Unexpected client or worker permissions for %', routine_name;
+    end if;
+  end loop;
 end
 $$;
 

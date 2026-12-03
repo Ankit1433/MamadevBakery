@@ -4,20 +4,37 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 work=$(mktemp -d)
 container="bakery-pg-qa-$$"
+api_container="bakery-api-qa-$$"
+network="bakery-db-qa-$$"
 verify_restore=false
-case "${1:-}" in
-  '') ;;
-  --verify-restore) verify_restore=true ;;
-  *) printf 'Usage: %s [--verify-restore]\n' "$0" >&2; exit 64 ;;
-esac
+verify_api=false
+for option in "$@"; do
+  case "$option" in
+    --verify-restore) verify_restore=true ;;
+    --verify-api) verify_api=true ;;
+    *) printf 'Usage: %s [--verify-restore] [--verify-api]\n' "$0" >&2; exit 64 ;;
+  esac
+done
 
 cleanup() {
+  local status=$?
+  if "$verify_api"; then
+    if (( status != 0 )); then docker logs "$api_container" >&2 || true; fi
+    docker rm -f "$api_container" >/dev/null 2>&1 || true
+  fi
   docker rm -f "$container" >/dev/null 2>&1 || true
+  if "$verify_api"; then docker network rm "$network" >/dev/null 2>&1 || true; fi
   rm -rf "$work"
 }
 trap cleanup EXIT
 
-docker run -d --name "$container"   -e POSTGRES_HOST_AUTH_METHOD=trust   postgres:17-alpine -c wal_level=logical >/dev/null
+network_args=()
+if "$verify_api"; then
+  docker network create "$network" >/dev/null
+  network_args=(--network "$network")
+fi
+docker run -d --name "$container" "${network_args[@]}" \
+  -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c wal_level=logical >/dev/null
 
 # Do not open a host port for this disposable database.
 for attempt in {1..60}; do
@@ -47,6 +64,28 @@ done
 
 "$root/scripts/qa/db-regression.sh"
 "$root/supabase/tests/growth_concurrency.sh"
+
+if "$verify_api"; then
+  # Exercise the same explicit grants that new hosted projects need when automatic
+  # API grants are off. The fixture identities exist only in this disposable stack.
+  "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <<'SQL'
+create role authenticator login noinherit;
+grant anon, authenticated, service_role to authenticator;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('90000000-0000-0000-0000-000000000071', 'api-buyer@example.invalid', '{"name":"API Buyer"}'),
+  ('90000000-0000-0000-0000-000000000072', 'api-other@example.invalid', '{"name":"API Other","role":"admin"}'),
+  ('90000000-0000-0000-0000-000000000073', 'api-staff@example.invalid', '{"name":"API Staff"}');
+insert into public.roles (user_id, role)
+values ('90000000-0000-0000-0000-000000000073', 'admin');
+SQL
+  secret=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+  docker run -d --name "$api_container" --network "$network" -p 127.0.0.1::3000 \
+    -e "PGRST_DB_URI=postgresql://authenticator@$container:5432/postgres" \
+    -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon \
+    -e "PGRST_JWT_SECRET=$secret" postgrest/postgrest:v14.10 >/dev/null
+  address=$(docker port "$api_container" 3000/tcp)
+  BAKERY_QA_JWT_SECRET="$secret" python3 "$root/scripts/qa/postgrest_smoke.py" "http://$address"
+fi
 
 if "$verify_restore"; then
   "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <<'SQL'

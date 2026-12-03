@@ -21,7 +21,11 @@ flutter drive -d web-server --headless --no-web-resources-cdn \
   --target=integration_test/storefront_flow_test.dart
 ```
 
-Pass `--chrome-binary=/path/to/chrome` when ChromeDriver needs an explicit browser path. The browser test signs in, finds a product, adds it to the cart, confirms a pickup order, and checks the receipt and tracking screen.
+Pass `--chrome-binary=/path/to/chrome` when ChromeDriver needs an explicit browser path. The browser suite exercises three demo workflows using the same helpers as the widget suite.
+
+- Sign in, search the catalogue, add an item to the cart, and confirm and track a cash pickup.
+- Sign in during delivery checkout, save a Surat address, and confirm cash on delivery with the configured fee.
+- Open the staff dashboard, complete each fulfillment transition for a pickup, and record the cash payment.
 
 ## PostgreSQL regression
 
@@ -30,6 +34,14 @@ For a fresh PostgreSQL 17 container, run the migration and seed checks with the 
 ```sh
 scripts/qa/db-docker.sh --verify-restore
 ```
+
+Add `--verify-api` to run the same database through a real PostgREST container. This option needs Docker and Python 3. The test binds the API to loopback and mints short-lived fixture tokens.
+
+```sh
+scripts/qa/db-docker.sh --verify-api --verify-restore
+```
+
+The REST check verifies explicit grants without automatic table access, guest catalogue reads, private product costs, owner-only profile and address access, address upsert, server-priced delivery, idempotent placement, and isolated staff actions. It also checks that the buyer sees a staff cancellation and the product's stock is restored.
 
 For a disposable, already migrated and seeded local Supabase database, run with an administrative database connection. The script inserts isolated fixture accounts and inventory, then removes them on exit.
 
@@ -42,7 +54,7 @@ The SQL assertions exercise real PostgreSQL role and RLS policies, profile creat
 
 Payment database checks exercise the disabled feature flag, server-only capture permission, exact paise amounts, and idempotent event receipt. They use a test fixture and leave the payment feature disabled.
 
-The PostgreSQL container covers migrations, role enforcement, and inventory behavior. A local Supabase stack exercises GoTrue, PostgREST, Storage, and Realtime service wiring. Hosted deployment needs a separate smoke test against its own configuration.
+The PostgreSQL container covers migrations, role enforcement, and inventory behavior. Fixture tokens in the optional REST check exercise the API and database layers. A local Supabase stack can additionally exercise GoTrue, Storage, and Realtime service wiring. Verify those services again with the hosted project's settings.
 
 
 ## Continuous checks
@@ -60,3 +72,16 @@ deno test --no-prompt supabase/functions
 SQL fixtures under `supabase/tests/*.sql` run in filename order. Each fixture should roll back its own changes to keep the suite independent. The final checkout race uses separate database sessions to observe actual stock locking. The optional restore drill repeats the suite after recovering a saved checkout. [Recovery guide](RECOVERY.md)
 
 Live Razorpay payment and refund, FCM delivery, OCI hosting, and mobile distribution require their respective staging credentials, devices or infrastructure. The local checks exercise their business behavior with controlled data. [Deployment](DEPLOYMENT.md)
+
+## Staging acceptance evidence
+
+Use individual staging customer and staff accounts. Record the app revision, project, device or browser, and test order references. Check each workflow with disposable data and leave live payment modes disabled.
+
+| Workflow | Evidence to capture |
+| --- | --- |
+| Registration and address book | Sign up, follow the approved confirmation redirect, sign in, and create and edit a saved address. Verify that another customer cannot see it. |
+| Cash pickup and delivery | Submit both orders, check the server totals and fees, follow each fulfillment step, and verify the order appears on the correct customer account. Cancel one order and confirm that stock is restored. |
+| Counter and reporting | Scan a barcode on supported hardware, bill and download a receipt, close the till, and compare the sales, gross profit and delivery totals with the orders. |
+| Promotions and scheduling | Check active coupon limits, component stock, earned loyalty and referral reversals, approved recurring orders, special-order intake, and the last available society slot. |
+| Languages and accessibility | Switch between English, Gujarati and Hindi. Navigate the storefront with keyboard and screen reader and test on a small Android phone and desktop. |
+| Providers and recovery | Capture test-mode payment, refund and notification results, then verify a restore into a disposable target with outbound jobs paused. |
