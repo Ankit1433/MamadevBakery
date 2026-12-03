@@ -11,9 +11,9 @@ Mamadev Bakery is a Flutter storefront and staff dashboard for a family bakery a
 
 **Stack** · Flutter, Dart, Riverpod, GoRouter, Supabase, PostgreSQL, and Supabase Edge Functions.
 
-**Project status** · The local demo runs with sample data. The operator confirmed 21 migrations and three Edge Functions on the existing Supabase staging project. The v1.2.0 upgrade from 21 to 30 migrations passed on a disposable database. Apply it during an authorized staging window to test the advanced connected features. [Implementation tracker](docs/PROGRESS.md)
+**Project status** · The local demo runs with sample data. The operator confirmed 21 migrations and three Edge Functions on the existing Supabase staging project. The v1.3.0 release supports both the original 21-migration baseline and the 30-migration v1.2.0 baseline. The upgraded schema has 39 versions. Hosted rollout and shop testing require authorization. [Implementation tracker](docs/PROGRESS.md)
 
-The staging downloads include the incremental Supabase SQL and the connected application builds. Use the versioned checksums to verify the downloads. [1.2.0 staging artifacts](https://github.com/Ankit1433/MamadevBakery/tree/release-1.2.0-assets)
+The staging downloads include both incremental Supabase SQL paths, the signed Android builds and the connected Web ZIP. Use the versioned checksums to verify the downloads. [1.3.0 staging artifacts](https://github.com/Ankit1433/MamadevBakery/tree/release-1.3.0-assets)
 
 ## Storefront screenshots
 

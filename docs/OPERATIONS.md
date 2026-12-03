@@ -81,6 +81,35 @@ In **Analytics**, enable reporting for authorized staff and choose the date rang
 
 After applying the upgrade, configure memberships, feedback, campaigns and points redemption in **Growth** as needed. Points redemption applies to eligible cash checkouts. Staff should explain store policy and show the customer their final quote before taking payment. Festival offers can be shared once the approved HTTPS storefront is available.
 
+
+## Daily work in v1.3.0
+
+Open **Overview** for the setup guide and daily tasks. Choose English, Gujarati, or Hindi from the language menu. Setup progress is saved on this device for the signed-in staff account. Use the guide to review store details, catalogue, opening stock, and counter checkout.
+
+Use **Products** to preview a CSV or a values-only XLSX catalogue. Use **Inventory → Import opening stock** to preview a separate CSV by barcode, quantity and optional expiry date. Confirm only after comparing with the physical count. Opening stock applies to products with no batch history. Use a purchase receipt or a documented adjustment for later inventory changes. A failed import leaves the file unapplied. Retrying an unchanged confirmed request uses the original request ID.
+
+### Retail checkout, returns and invoices
+
+In an upgraded staging environment, open **Store settings** and enable **Retail counter operations** during authorized acceptance. **Counter billing → Retail setup** manages whole sale units relative to the product's base stock unit and the optional invoice template. Review the resulting base-unit quantities and final price before collecting payment. Use the account selector only for the intended customer and within the approved Udhar limit or available store credit. An account tender covers the whole sale. The account entry commits with the stock and sale, and the drawer records no cash for that tender.
+
+Open the original completed counter receipt in **Orders**. Review the remaining quantity for every line, choose the items and quantities, and enter the reason. The return records a credit note. New item returns keep returned food out of available stock. For a cash exchange, select the replacement items and review the cash difference before confirming. The replacement consumes stock in the same transaction as the return. A return from an account sale adjusts the matching ledger. Store credit stays in that customer's account for spending at the counter, and the customer can see recent entries in their profile.
+
+Compare the receipt and credit note with **Cash close**. Compare account sales and reversals with the Udhar or store-credit history. Update GST and HSN fields and the template in **Retail setup** only after reviewing how the shop invoices with a qualified tax professional. The fields are configurable invoice data. Professional verification is required before using them for commercial tax reporting.
+
+### Society baskets, member benefits and reminders
+
+In **Growth**, activate the approved society and group-basket settings. Customers create or join a group from **Cart** with an invitation code. Every member selects their own address and items, reviews their own price and pays cash on their own order for the same society slot. Customers see only their own basket and payment status. Staff settle each order using the normal order workflow.
+
+Staff manage member benefits from **Growth** and can enable the additional referral checks. Eligibility, discounts, inventory and rewards are recalculated by the server. Online loyalty code can reserve points and reconcile them on expiry or refund. Razorpay remains disabled until a separate provider test is authorized.
+
+Cart reminders go to the customer's in-app inbox after at least 24 hours of inactivity, with a seven-day cooldown. The app sends a cart-presence indicator only after the customer opts in. Turning the setting off from the cart removes its reminder entries. The scheduler remains inactive until acceptance. [Hosted and device checklist](LAUNCH_CHECKLIST.md#v130-hosted-and-physical-acceptance)
+
+### Daily reporting and estimates
+
+Enable **Business analytics** and open **Daily shop summary**. Choose Today or Yesterday in Surat time. Use **Edit daily goals** for a revenue target in rupees, a gross margin target in percent, or both. Clear a field to remove its goal for that date. The summary shows current stock and fulfilment alerts alongside the selected day's results.
+
+Net revenue includes settled account sales and recorded returns. Use **Cash close** for cash actually received. Gross margin uses recorded merchandise costs, with delivery contribution reported separately. Reorder estimates need enough recorded selling history and exclude stock nearing expiry from planned availability. Review current supplier orders and actual counts before buying.
+
 ## Local checks
 
 Run the PostgreSQL QA suite against a disposable database to exercise supplier receipt atomicity and idempotency, CSV rollback, staff access, storefront pause, cash reconciliation, and delivery contribution.

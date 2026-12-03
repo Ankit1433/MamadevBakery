@@ -90,3 +90,15 @@ The 21-to-30 upgrade was exercised with pre-existing orders, catalogue, inventor
 The staging project remains at the operator-reported baseline until an authorized rollout. Advanced connected workflows use feature controls. Direct printer protocols, partial and exchange returns, unit conversion, store credit, shared society baskets, cart reminders, and physical device acceptance remain open. [Feature acceptance](ACCEPTANCE.md) · [Operator actions](LAUNCH_CHECKLIST.md)
 
 Flutter analysis and all 48 unit and widget tests passed. Headless Chromium passed pickup, COD and staff fulfilment. The thermal PDF regression verified both roll sizes, and XLSX regressions covered leading zeros and rejection of formulas, macros and external links.
+
+## 1.3.0 functional completion
+
+Five specialists implemented retail operations, growth, experience, analytics, and reliability in isolated Git worktrees. The lead integrated shared locale, feature toggles, profile and dashboard wiring, and release tooling.
+
+- The nine additive migrations preserve the original 21 versions and all 30 versions in v1.2.0. Two guarded release scripts converge on the same 39-version schema.
+- Advanced counter tools cover item-level returns, cash exchanges, integer unit conversion, approved Udhar and store-credit tenders, and invoice metadata. Saved request IDs survive interrupted responses.
+- Growth adds separately owned society orders, category-independent membership discount caps, referral eligibility checks, consented inbox reminders, and provider-disabled online loyalty support.
+- Staff set up the shop from Overview, preview opening stock, receive workflow help, and choose English, Gujarati or Hindi. Owner summaries add date-specific revenue and margin targets plus actual and estimated performance.
+- Release checks include archive restore, migration-history verification, and stronger Android update version validation. [Feature evidence and remaining checks](ACCEPTANCE.md#functional-staging-release-130)
+
+Local verification passed for 55 Flutter tests and ten mocked Edge Function tests. PostgreSQL verified both SQL upgrade paths, real lock contention, disconnected retail retries, HTTP access controls and a populated backup and recovery drill.
