@@ -13,6 +13,7 @@ import '../../core/providers.dart';
 
 part 'analytics_export.dart';
 part 'analytics_copy.dart';
+part 'owner_daily_summary.dart';
 
 typedef _Row = Map<String, dynamic>;
 typedef _Range = ({String from, String to, String period});
@@ -37,6 +38,16 @@ List<_Row> _rows(Object? value) =>
 int _integer(Object? value) => (value as num?)?.toInt() ?? 0;
 String _day(DateTime value) => value.toIso8601String().substring(0, 10);
 
+DateTime _suratToday() {
+  final local = DateTime.now().toUtc().add(
+    const Duration(hours: 5, minutes: 30),
+  );
+  return DateTime.utc(local.year, local.month, local.day);
+}
+
+bool _missingRpc(PostgrestException error) =>
+    error.code == 'PGRST202' || error.code == '42883';
+
 final _analyticsProvider = FutureProvider.autoDispose.family<_Row?, _Range>((
   ref,
   range,
@@ -55,15 +66,16 @@ final _analyticsProvider = FutureProvider.autoDispose.family<_Row?, _Range>((
       ),
     );
   } on PostgrestException catch (error) {
-    if (error.code == 'PGRST202' || error.code == '42883') return null;
+    if (_missingRpc(error)) return null;
     rethrow;
   }
 });
 
 class AnalyticsPanel extends ConsumerStatefulWidget {
-  const AnalyticsPanel({this.gujarati = false, super.key});
+  const AnalyticsPanel({this.gujarati = false, this.languageCode, super.key});
 
   final bool gujarati;
+  final String? languageCode;
 
   @override
   ConsumerState<AnalyticsPanel> createState() => _AnalyticsPanelState();
@@ -75,10 +87,7 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
   bool _busy = false;
 
   _Range get _range {
-    final local = DateTime.now().toUtc().add(
-      const Duration(hours: 5, minutes: 30),
-    );
-    final today = DateTime.utc(local.year, local.month, local.day);
+    final today = _suratToday();
     return (
       from: _day(today.subtract(Duration(days: _days - 1))),
       to: _day(today),
@@ -86,17 +95,11 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
     );
   }
 
-  String _copy(String english) {
-    final language = widget.gujarati
-        ? 'gu'
-        : Localizations.localeOf(context).languageCode;
-    final translated = _copyByMessage[english];
-    return switch (language) {
-      'gu' => translated?.$1 ?? english,
-      'hi' => translated?.$2 ?? english,
-      _ => english,
-    };
-  }
+  String get _language =>
+      widget.languageCode ??
+      (widget.gujarati ? 'gu' : Localizations.localeOf(context).languageCode);
+
+  String _copy(String english) => _translateAnalytics(_language, english);
 
   String _amount(Object? value) =>
       value == null ? _copy('Unavailable') : money(_integer(value));
@@ -126,7 +129,10 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
         'set_bakery_analytics_enabled',
         params: {'p_enabled': enabled},
       );
-      if (mounted) ref.invalidate(_analyticsProvider(_range));
+      if (mounted) {
+        ref.invalidate(_analyticsProvider(_range));
+        ref.invalidate(_ownerSummaryProvider);
+      }
     });
   }
 
@@ -334,6 +340,7 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
             ),
           ),
         const SizedBox(height: 12),
+        OwnerDailySummaryCard(languageCode: _language),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -413,8 +420,9 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
           'Seven-day demand estimate',
           _rows(report['forecasts']),
           _forecastLine,
-          detail:
-              'Uses 28 complete days. Estimates require 14 store selling days and 7 selling days for the product.',
+          detail: report['forecast_method'] == 'expiry_aware_28d'
+              ? 'Uses 28 complete days. Suggested purchases exclude stock expiring within seven days. Check open supplier orders before purchasing.'
+              : 'Uses 28 complete days. Estimates require 14 store selling days and 7 selling days for the product.',
         ),
         _section(
           'Customer segments · 90 days',
@@ -513,6 +521,8 @@ class _AnalyticsPanelState extends ConsumerState<AnalyticsPanel> {
       '${item['available']} ${_copy('available')}',
       if (item['low'] == true) _copy('Low stock'),
       if (item['dead_stock'] == true) _copy('Dead stock'),
+      if (_integer(item['at_risk_units']) > 0)
+        '${item['at_risk_units']} ${_copy('expiring in seven days')}',
       if (_integer(item['expired']) > 0)
         '${item['expired']} ${_copy('expired')}',
       if (_integer(item['expiry_loss']) > 0)
@@ -548,14 +558,6 @@ class _TargetDialogState extends State<_TargetDialog> {
   final _form = GlobalKey<FormState>();
   int _amount = 0;
 
-  int? _parse(String? text) {
-    final value = text?.trim() ?? '';
-    if (!RegExp(r'^\d{1,9}(\.\d{1,2})?$').hasMatch(value)) return null;
-    final pieces = value.split('.');
-    return int.parse(pieces.first) * 100 +
-        int.parse((pieces.length > 1 ? pieces[1] : '').padRight(2, '0'));
-  }
-
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
@@ -573,10 +575,10 @@ class _TargetDialogState extends State<_TargetDialog> {
             labelText: copy('Target in rupees'),
             helperText: widget.month,
           ),
-          validator: (text) => (_parse(text) ?? 0) > 0
+          validator: (text) => (_parseHundredths(text) ?? 0) > 0
               ? null
               : copy('Enter a positive rupee amount.'),
-          onSaved: (text) => _amount = _parse(text) ?? 0,
+          onSaved: (text) => _amount = _parseHundredths(text) ?? 0,
         ),
       ),
       actions: [

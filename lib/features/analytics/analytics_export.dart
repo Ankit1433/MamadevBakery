@@ -22,7 +22,9 @@ Uint8List _analyticsCsv(_Row report) {
       'forecast_method',
       1,
       'basis',
-      '28 complete days; 7 product selling days; 14 store selling days',
+      report['forecast_method'] == 'expiry_aware_28d'
+          ? '28 complete days; 7 product selling days; 14 store selling days; suggested purchases exclude batches expiring within seven days'
+          : '28 complete days; 7 product selling days; 14 store selling days',
     ],
   ];
   for (final section in [
@@ -97,7 +99,7 @@ Future<Uint8List> _analyticsPdf(
         pw.Text(
           copy('Paid, completed sales and recorded refunds in Surat time.'),
         ),
-        pw.Text('Internal management report'),
+        pw.Text(copy('Internal management report')),
         pw.SizedBox(height: 12),
         pw.TableHelper.fromTextArray(
           data: [
@@ -112,7 +114,11 @@ Future<Uint8List> _analyticsPdf(
         ),
         pw.SizedBox(height: 8),
         pw.TableHelper.fromTextArray(
-          headers: ['Period', copy('Net sales'), copy('Completed paid orders')],
+          headers: [
+            copy('Period'),
+            copy('Net sales'),
+            copy('Completed paid orders'),
+          ],
           data: [
             for (final period in _rows(report['trend']))
               [
