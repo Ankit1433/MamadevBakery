@@ -1,0 +1,46 @@
+name: Staging build candidates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/work'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: '3.41.6'
+          channel: stable
+          cache: true
+      - name: Build unsigned Android candidates
+        id: candidate
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --target-platform android-arm64
+          flutter build appbundle --release
+          version=$(sed -n 's/^version: //p' pubspec.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]
+          mkdir build/android-candidate
+          cp build/app/outputs/flutter-apk/app-release.apk "build/android-candidate/Mamadev-Bakery-$version-unsigned-arm64.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "build/android-candidate/Mamadev-Bakery-$version-unsigned.aab"
+          (cd build/android-candidate && sha256sum ./*.apk ./*.aab > SHA256SUMS)
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bakery-android-unsigned-${{ steps.candidate.outputs.version }}
+          path: build/android-candidate/
+          if-no-files-found: error
+          retention-days: 14

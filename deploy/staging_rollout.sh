@@ -25,8 +25,15 @@ fi
 revision=$(git -C "$repo" rev-parse HEAD)
 git -C "$repo" merge-base --is-ancestor 6585a86 "$revision" ||
   die 'Use a reviewed checkout descended from the 1.1.0 handoff commit.'
-git -C "$repo" diff --quiet 6585a86 "$revision" -- supabase/migrations ||
-  die 'The staged migration set has changed. Review the rollout for the new release.'
+changed=$(git -C "$repo" diff --name-only --no-renames --diff-filter=a 6585a86 "$revision" -- supabase/migrations)
+[[ -z "$changed" ]] || die 'Published baseline migration files must remain intact.'
+additions=$(git -C "$repo" diff --name-only --no-renames --diff-filter=A 6585a86 "$revision" -- supabase/migrations)
+while IFS= read -r migration; do
+  [[ -n "$migration" ]] || continue
+  filename=${migration##*/}
+  [[ "$filename" =~ ^[0-9]{14}_.+\.sql$ && "${filename%%_*}" > 20261201001400 ]] ||
+    die 'New migrations must sort after the last published baseline version.'
+done <<< "$additions"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -35,7 +42,10 @@ for migration in "$work"/supabase/migrations/*.sql; do
   filename=${migration##*/}
   printf '%s\n' "${filename%%_*}"
 done | LC_ALL=C sort >"$work/expected"
-[[ "$(awk 'END {print NR}' "$work/expected")" == 21 ]] || die 'Expected 21 local migrations.'
+local_count=$(awk 'END {print NR}' "$work/expected")
+if ((local_count < 21)) || [[ -n "$(uniq -d "$work/expected")" ]]; then
+  die 'Expected the published baseline and unique version numbers.'
+fi
 
 export SUPABASE_PROJECT_REF="$stage_ref"
 export NO_COLOR=1
@@ -50,9 +60,9 @@ migration_history() {
     if ($2 != "") print $2
   }' "$work/history" >"$work/applied"
   applied_count=$(awk 'END {print NR}' "$work/applied")
-  if ((applied_count < 14 || applied_count > 21)) ||
+  if ((applied_count < 14 || applied_count > local_count)) ||
       ! head -n "$applied_count" "$work/expected" | cmp -s - "$work/applied"; then
-    die 'Remote migration history does not match the reviewed 1.1.0 upgrade path.'
+    die 'Remote migration history does not match the reviewed staging upgrade path.'
   fi
 }
 
@@ -62,7 +72,7 @@ cli link --project-ref "$stage_ref" --yes
 migration_history
 cli db push --linked --dry-run --yes
 if [[ "$mode" == plan ]]; then
-  printf 'Read-only plan complete. Staging has %s of 21 expected migrations.\n' "$applied_count"
+  printf 'Read-only plan complete. Staging has %s of %s expected migrations.\n' "$applied_count" "$local_count"
   exit 0
 fi
 
@@ -76,7 +86,7 @@ migration_history
 
 cli db push --linked --yes
 migration_history
-[[ "$applied_count" == 21 ]] || die 'The staging database did not record all 21 migrations.'
+[[ "$applied_count" == "$local_count" ]] || die 'The staging database did not record all expected migrations.'
 
 functions=(razorpay-checkout razorpay-webhook bakery-notifications)
 for function in "${functions[@]}"; do

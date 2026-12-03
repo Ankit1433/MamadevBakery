@@ -376,48 +376,58 @@ class _AdminTopBar extends StatelessWidget {
   final VoidCallback onLocale, onSignOut;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: _panelColor(context),
-    child: Padding(
-      padding: EdgeInsets.symmetric(horizontal: wide ? 28 : 12, vertical: 9),
-      child: Row(
-        children: [
-          if (!wide)
-            Builder(
-              builder: (context) => IconButton(
-                tooltip: copy('Open menu'),
-                icon: const Icon(Icons.menu),
-                onPressed: () => Scaffold.of(context).openDrawer(),
+  Widget build(BuildContext context) {
+    final compactLanguage =
+        MediaQuery.sizeOf(context).width <
+        310 * (MediaQuery.textScalerOf(context).scale(14) / 14);
+    final language = copy.gujarati ? 'English' : 'ગુજરાતી';
+    return Material(
+      color: _panelColor(context),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: wide ? 28 : 12, vertical: 9),
+        child: Row(
+          children: [
+            if (!wide)
+              Builder(
+                builder: (context) => IconButton(
+                  tooltip: copy('Open menu'),
+                  icon: const Icon(Icons.menu),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                ),
+              ),
+            Expanded(
+              child: Text(
+                copy(wide ? 'Store management' : section.label),
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
-          Expanded(
-            child: Text(
-              copy(wide ? 'Store management' : section.label),
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          TextButton(
-            onPressed: onLocale,
-            child: Text(copy.gujarati ? 'English' : 'ગુજરાતી'),
-          ),
-          if (wide)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: Text(name, overflow: TextOverflow.ellipsis),
+            if (compactLanguage)
+              IconButton(
+                onPressed: onLocale,
+                tooltip: language,
+                icon: const Icon(Icons.translate),
+              )
+            else
+              TextButton(onPressed: onLocale, child: Text(language)),
+            if (wide)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(name, overflow: TextOverflow.ellipsis),
+                ),
               ),
+            IconButton(
+              onPressed: onSignOut,
+              tooltip: copy('Sign out'),
+              icon: const Icon(Icons.logout),
             ),
-          IconButton(
-            onPressed: onSignOut,
-            tooltip: copy('Sign out'),
-            icon: const Icon(Icons.logout),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 Color _panelColor(BuildContext context) =>

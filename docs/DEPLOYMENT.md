@@ -175,6 +175,16 @@ Build the connected ARM64 staging APK with `--dart-define=ENABLE_GITHUB_ANDROID_
 
 To publish the next staging update, increase the Flutter build number, sign with the existing staging key, and publish `Mamadev-Bakery-<version>-staging-arm64.apk` to GitHub. Download it back, verify the signing certificate, manifest version and checksum, then update `update.json` at the root of the `android-updates` branch. Set `packageId` to `in.smartbakery.smart_bakery`, `versionName` to the APK's numeric `major.minor.patch`, `versionCode` to the APK build number as an integer, and `revision` to the full lowercase Git commit SHA that contains the APK. The app constructs the URL in this repository from the immutable artifact revision. Publish the feed last so it always refers to a verified download.
 
+Use the manual **Staging build candidates** GitHub Actions workflow to exercise Android release packaging without signing materials. Those versioned APK and AAB candidates are unsigned. The normal **Bakery checks** workflow also uploads the tested demo Web build. Produce installable artifacts on the trusted signing machine, then verify against the preceding signed staging APK.
+
+```sh
+export BAKERY_BUNDLETOOL_JAR=/path/to/verified-bundletool.jar
+deploy/verify_android_release.sh ./new.apk ./new.aab ./previous.apk 1.2.0 4
+deploy/staging_release_notes.sh PREVIOUS_SOURCE_REVISION HEAD > RELEASE_NOTES.md
+```
+
+The verifier checks signing continuity, the application ID, increasing build numbers, bundle structure, supported ABIs and APK alignment. The published release includes checksums after verifying the exact files. Protect the signing key and configuration separately. If a release needs to be corrected after users install it, pause the update feed by pointing it to a previously verified build, then issue the corrected APK with a higher build number. Android app data and database state remain subject to their own release compatibility checks.
+
 ## iOS
 
 Use macOS with Xcode and CocoaPods. The project targets iOS 15 or newer. Open `ios/Runner.xcworkspace`, choose the distribution team, set the registered bundle ID, and enable the signing capabilities used by the build. Increase the build number for each distribution upload.

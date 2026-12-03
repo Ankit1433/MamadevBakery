@@ -11,6 +11,7 @@ import '../../core/routes.dart';
 import '../notifications/notification_widgets.dart';
 import '../notifications/push.dart';
 import 'addresses.dart';
+import 'appearance.dart';
 import 'install_tile.dart';
 import 'localization.dart';
 import 'password_recovery.dart';
@@ -65,6 +66,8 @@ class ProfileScreen extends ConsumerWidget {
           const SizedBox(height: 14),
           growthPanel!,
         ],
+        const SizedBox(height: 14),
+        const CustomerAppearancePicker(),
         const SizedBox(height: 14),
         const BakeryInstallTile(),
         if (hasWhatsAppSupport(ref.watch(storeWhatsAppProvider))) ...[

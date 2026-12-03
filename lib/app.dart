@@ -10,6 +10,7 @@ import 'admin_entry.dart'
     if (dart.library.js_interop) 'admin_entry_web.dart'
     as admin;
 import 'features/customer/customer.dart';
+import 'features/customer/appearance.dart';
 import 'features/customer/localization.dart';
 import 'features/growth/customer_panel.dart';
 import 'features/payments/payment_actions.dart';
@@ -116,5 +117,6 @@ class _SmartBakeryAppState extends ConsumerState<SmartBakeryApp> {
     localizationsDelegates: bakeryLocaleDelegates,
     theme: bakeryTheme(Brightness.light),
     darkTheme: bakeryTheme(Brightness.dark),
+    themeMode: ref.watch(appearanceProvider),
   );
 }

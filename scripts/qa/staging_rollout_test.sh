@@ -71,7 +71,8 @@ rollout=$fixture/repo/deploy/staging_rollout.sh
 
 "$rollout" plan >"$fixture/output"
 test ! -e "$fixture/applied"
-grep -q '14 of 21' "$fixture/output"
+expected_count=$(find "$fixture/supabase/migrations" -type f -name '*.sql' | awk 'END { print NR }')
+grep -q "14 of $expected_count" "$fixture/output"
 
 if SUPABASE_PROJECT_REF=abcdefghijklmnopqrst "$rollout" plan >"$fixture/output" 2>&1; then
   printf 'A different project was accepted.\n' >&2; exit 1
