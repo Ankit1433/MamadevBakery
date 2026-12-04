@@ -339,6 +339,7 @@ create or replace function public.get_counter_invoice(p_order uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   perform bakery_private.require_staff('counter');
+  perform bakery_private.require_cashier_order_scope(p_order);
   return (select details || jsonb_build_object('tender',
     coalesce(t.method, s.payment), 'paid_without_cash', coalesce(t.paid_without_cash, 0))
     || coalesce(bakery_private.counter_mixed_sale_details(p_order), '{}'::jsonb)

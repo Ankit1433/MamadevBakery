@@ -1,5 +1,30 @@
 part of 'admin.dart';
 
+final _posCatalogCodes = FutureProvider.autoDispose<Map<String, _OpsRow>>((
+  ref,
+) async {
+  final client = ref.watch(connectedClientProvider);
+  if (client == null) return {};
+  try {
+    final rows = _retailRows(await client.rpc('list_counter_catalogue_codes'));
+    return {for (final row in rows) row['product_id'] as String: row};
+  } on PostgrestException catch (error) {
+    if (error.code == 'PGRST202' || error.code == '42883') return {};
+    rethrow;
+  }
+});
+
+final _posShortcuts = FutureProvider.autoDispose<_OpsRow?>((ref) async {
+  final client = ref.watch(connectedClientProvider);
+  if (client == null) return null;
+  try {
+    return _retailMap(await client.rpc('get_my_counter_shortcuts'));
+  } on PostgrestException catch (error) {
+    if (error.code == 'PGRST202' || error.code == '42883') return null;
+    rethrow;
+  }
+});
+
 class _Counter extends ConsumerStatefulWidget {
   const _Counter({required this.copy, this.autofocusBarcode = false});
   final _Copy copy;
@@ -21,18 +46,36 @@ class _CounterState extends ConsumerState<_Counter> {
   final _units = <String, Map<String, dynamic>>{};
   String _retailMethod = 'cash';
   String? _retailAccount;
+  Map<String, dynamic>? _selectedAccount;
 
   RetailRequestStore? _retailRequests;
+  CounterShortcutStore? _shortcutStore;
+  List<String> _favorites = const [];
+  int _visibleProducts = 28;
   bool _restoringRetail = false;
 
-  bool get _editing => !_busy && !_restoringRetail && _confirmedRetail == null;
+  bool get _editing =>
+      !_busy &&
+      !_restoringRetail &&
+      _confirmedRetail == null &&
+      _confirmedRequest == null;
 
   @override
   void initState() {
     super.initState();
     final staff = ref.read(connectedClientProvider)?.auth.currentUser?.id;
     if (staff != null) {
-      _retailRequests = RetailRequestStore(_offlineCounterScope(staff), 'sale');
+      final scope = _offlineCounterScope(staff);
+      _retailRequests = RetailRequestStore(scope, 'sale');
+      _shortcutStore = CounterShortcutStore(scope);
+      _shortcutStore!
+          .favorites()
+          .then((favorites) {
+            if (mounted && _favorites.isEmpty) {
+              setState(() => _favorites = favorites);
+            }
+          })
+          .catchError((Object _) {});
       _restoringRetail = true;
       _restoreRetail();
     }
@@ -67,6 +110,47 @@ class _CounterState extends ConsumerState<_Counter> {
     super.dispose();
   }
 
+  Future<void> _toggleFavorite(String product) async {
+    final store = _shortcutStore;
+    if (store == null) return;
+    final current = _favorites;
+    final next = [
+      if (!current.contains(product)) product,
+      ...current.where((id) => id != product),
+    ].take(8).toList();
+    setState(() => _favorites = next);
+    try {
+      await store.save(next);
+    } catch (_) {
+      if (!mounted || _favorites != next) return;
+      setState(() => _favorites = current);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(widget.copy('Try again'))));
+    }
+  }
+
+  void _addProduct(Product product) {
+    final quantity = _items[product.id] ?? 0;
+    if (_editing && quantity < _limit(product)) _change(product, quantity + 1);
+  }
+
+  Future<void> _recentSale(BakeryOrder order) => _showAdminDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text('${_orderNumber(order.id)} · ${money(order.quote.total)}'),
+      content: Text(_dateTimeLabel(order.createdAt)),
+      actions: [
+        _ReceiptButton(order: order, copy: widget.copy),
+        _CounterPdfMenu(order: order, copy: widget.copy),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: Text(widget.copy('Close')),
+        ),
+      ],
+    ),
+  );
+
   void _addBarcode(
     String raw,
     List<Product> products, {
@@ -74,9 +158,14 @@ class _CounterState extends ConsumerState<_Counter> {
   }) {
     final barcode = raw.trim();
     if (!_editing || barcode.isEmpty) return;
-    final product = products
-        .where((product) => product.barcode == barcode)
-        .firstOrNull;
+    final codes = ref.read(_posCatalogCodes).valueOrNull ?? const {};
+    final normalized = barcode.toLowerCase();
+    final product = products.where((product) {
+      final configured = codes[product.id];
+      return product.barcode == barcode ||
+          (configured?['sku'] as String?)?.toLowerCase() == normalized ||
+          (configured?['barcodes'] as List?)?.contains(barcode) == true;
+    }).firstOrNull;
     if (product == null && !reportMissing) return;
     final quantity = product == null ? 0 : _items[product.id] ?? 0;
     final canAdd =
@@ -126,6 +215,10 @@ class _CounterState extends ConsumerState<_Counter> {
     final byId = {for (final product in products) product.id: product};
     final client = ref.read(connectedClientProvider)!;
     if (_confirmedRetail == null) {
+      if (_retailMethod == 'mixed' &&
+          ref.read(_mixedCounterEnabled).valueOrNull != true) {
+        _retailMethod = 'cash';
+      }
       final estimates = <String, int>{};
       for (final item in _items.entries) {
         final product = byId[item.key];
@@ -148,35 +241,28 @@ class _CounterState extends ConsumerState<_Counter> {
           copy('Choose an active approved customer account.'),
         );
       }
-      final confirmed = await _showAdminDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(
-            copy(_confirmedRetail == null ? 'Complete sale' : 'Retry'),
-          ),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _AmountRow(copy('Total'), total, strong: true),
-              Text(_retailTenderLabel(copy, _retailMethod)),
-              if (accountSale)
-                Text(copy('This bill is posted to the customer account.')),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(copy('Cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(copy('Record sale')),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return null;
+      final Map<String, dynamic> payment;
+      if (_retailMethod == 'mixed') {
+        final split = await _showAdminDialog<Map<String, dynamic>>(
+          context: context,
+          builder: (_) => _MixedTenderDialog(copy: copy, total: total),
+        );
+        if (split == null || !mounted) return null;
+        payment = split;
+      } else {
+        final confirmed = await _reviewCounterPayment(
+          context,
+          copy,
+          total,
+          _retailMethod,
+          accountSale: accountSale,
+        );
+        if (confirmed != true || !mounted) return null;
+        payment = {
+          'p_tender': _retailMethod,
+          'p_account_id': accountSale ? _retailAccount : null,
+        };
+      }
       _confirmedRetail = {
         'p_request_id': _idempotencyKey,
         'p_lines': [
@@ -188,16 +274,17 @@ class _CounterState extends ConsumerState<_Counter> {
               'base_quantity': _multiple(item.key),
             },
         ],
-        'p_tender': _retailMethod,
-        'p_account_id': accountSale ? _retailAccount : null,
         'p_expected_total': total,
+        ...payment,
       };
     }
     try {
       await _retailRequests?.save(_confirmedRetail!);
       final result = _retailMap(
         await client.rpc(
-          'place_retail_counter_order',
+          _confirmedRetail!.containsKey('p_tenders')
+              ? 'place_mixed_counter_order'
+              : 'place_retail_counter_order',
           params: _confirmedRetail!,
         ),
       );
@@ -233,36 +320,19 @@ class _CounterState extends ConsumerState<_Counter> {
           payment: _payment,
         );
     final copy = widget.copy;
+    final retail =
+        _confirmedRetail != null ||
+        (_confirmedRequest == null &&
+            ref.read(_retailCounterEnabled).valueOrNull == true);
     try {
-      final retail =
-          _confirmedRetail != null ||
-          ref.read(_retailCounterEnabled).valueOrNull == true;
       if (!retail && _confirmedRequest == null) {
         final quote = await repository.quote(request);
         if (!mounted) return;
-        final confirmed = await _showAdminDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(copy('Complete sale')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _AmountRow(copy('Total'), quote.total, strong: true),
-                Text('${copy('Payment method')}  ${copy(_payment.label)}'),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(copy('Cancel')),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(copy('Record sale')),
-              ),
-            ],
-          ),
+        final confirmed = await _reviewCounterPayment(
+          context,
+          copy,
+          quote.total,
+          _payment.name,
         );
         if (confirmed != true || !mounted) return;
         _confirmedRequest = request;
@@ -274,9 +344,13 @@ class _CounterState extends ConsumerState<_Counter> {
       setState(() {
         _items.clear();
         _confirmedRetail = null;
+        _retailAccount = null;
+        _selectedAccount = null;
+        _retailMethod = 'cash';
         _resetRequest();
       });
       _refreshProducts(ref);
+      ref.invalidate(_posShortcuts);
       if (retail) ref.invalidate(_retailOptions);
       await _showAdminDialog<void>(
         context: context,
@@ -312,9 +386,19 @@ class _CounterState extends ConsumerState<_Counter> {
       );
     } catch (error) {
       if (mounted) {
+        if (!retail &&
+            (error is BakeryException ||
+                error is PostgrestException &&
+                    _confirmedRetailRejected(error))) {
+          _confirmedRequest = null;
+          _refreshProducts(ref);
+        }
+        final message = error is PostgrestException
+            ? error.message
+            : error.toString();
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ).showSnackBar(SnackBar(content: Text(copy(message))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -326,7 +410,16 @@ class _CounterState extends ConsumerState<_Counter> {
     final copy = widget.copy;
     final retail = ref.watch(_retailCounterEnabled).valueOrNull == true;
     final options = retail ? ref.watch(_retailOptions).valueOrNull : null;
+    final mixed = retail && ref.watch(_mixedCounterEnabled).valueOrNull == true;
+    final canConfigure =
+        ref.watch(userProvider).valueOrNull?.can('settings') == true;
     final accounts = _retailRows(options?['accounts']);
+    final codes = ref.watch(_posCatalogCodes).valueOrNull ?? const {};
+    final shortcuts = ref.watch(_posShortcuts).valueOrNull;
+    final popular =
+        (shortcuts?['popular_product_ids'] as List?)?.whereType<String>() ??
+        const [];
+    final recent = _retailRows(shortcuts?['recent']);
     final units = _retailRows(options?['units']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -345,12 +438,46 @@ class _CounterState extends ConsumerState<_Counter> {
             final saleProducts = products.where(
               (product) => product.active && product.stock > 0,
             );
-            final matches = saleProducts.where(
-              (product) => '${product.name} ${product.barcode}'
+            final matches = saleProducts.where((product) {
+              final details = codes[product.id];
+              final aliases = (details?['barcodes'] as List?)?.join(' ') ?? '';
+              final sku = details?['sku'] as String? ?? '';
+              return '${product.name} ${product.barcode} $sku $aliases'
                   .toLowerCase()
-                  .contains(_query),
-            );
+                  .contains(_query);
+            }).toList();
             final byId = {for (final product in products) product.id: product};
+            List<Product> quick(Iterable<String> ids) => [
+              for (final id in ids)
+                if (byId[id] case final product?
+                    when product.active && product.stock > 0)
+                  product,
+            ];
+            Widget shortcuts(String title, List<Product> items) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 10),
+                Text(
+                  copy(title),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final product in items)
+                      ActionChip(
+                        label: Text(product.name),
+                        onPressed:
+                            !_editing ||
+                                (_items[product.id] ?? 0) >= _limit(product)
+                            ? null
+                            : () => _addProduct(product),
+                      ),
+                  ],
+                ),
+              ],
+            );
             final invalid = _items.entries.any((entry) {
               final product = byId[entry.key];
               return product == null ||
@@ -365,7 +492,7 @@ class _CounterState extends ConsumerState<_Counter> {
                     Row(
                       children: [
                         Expanded(child: _PanelTitle(copy('Products'))),
-                        if (retail && options != null)
+                        if (retail && options != null && canConfigure)
                           TextButton(
                             onPressed: _editing
                                 ? () => _showAdminDialog<void>(
@@ -394,8 +521,10 @@ class _CounterState extends ConsumerState<_Counter> {
                           r'^[0-9]{4,}$',
                         ).hasMatch(value.trim()),
                       ),
-                      onChanged: (value) =>
-                          setState(() => _query = value.toLowerCase().trim()),
+                      onChanged: (value) => setState(() {
+                        _query = value.toLowerCase().trim();
+                        _visibleProducts = 28;
+                      }),
                       decoration: InputDecoration(
                         hintText: copy('Search products or scan a barcode'),
                         prefixIcon: const Icon(Icons.search),
@@ -410,13 +539,49 @@ class _CounterState extends ConsumerState<_Counter> {
                             : null,
                       ),
                     ),
+                    if (_query.isEmpty && quick(_favorites).isNotEmpty)
+                      shortcuts('Favorites', quick(_favorites)),
+                    if (_query.isEmpty && quick(popular).isNotEmpty)
+                      shortcuts('Frequently sold', quick(popular)),
+                    if (_query.isEmpty && recent.isNotEmpty)
+                      ExpansionTile(
+                        key: const PageStorageKey('pos-recent-sales'),
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(copy('Recent counter bills')),
+                        children: [
+                          for (final record in recent)
+                            ListTile(
+                              title: Text(
+                                '${_orderNumber(record['id'] as String)} · ${money(readOrder(record).quote.total)}',
+                              ),
+                              onTap: () => _recentSale(readOrder(record)),
+                            ),
+                        ],
+                      ),
                     if (matches.isEmpty)
                       _Empty(copy('No products are available.')),
-                    for (final product in matches)
+                    for (final product in matches.take(_visibleProducts))
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         title: Text(product.name),
+                        leading: _shortcutStore == null
+                            ? null
+                            : IconButton(
+                                icon: Icon(
+                                  _favorites.contains(product.id)
+                                      ? Icons.star
+                                      : Icons.star_outline,
+                                ),
+                                tooltip: copy(
+                                  _favorites.contains(product.id)
+                                      ? 'Remove from favorites'
+                                      : 'Add to favorites',
+                                ),
+                                onPressed: !_editing
+                                    ? null
+                                    : () => _toggleFavorite(product.id),
+                              ),
                         subtitle: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -460,6 +625,11 @@ class _CounterState extends ConsumerState<_Counter> {
                                 ),
                         ),
                       ),
+                    if (matches.length > _visibleProducts)
+                      OutlinedButton(
+                        onPressed: () => setState(() => _visibleProducts += 28),
+                        child: Text(copy('Show more products')),
+                      ),
                   ],
                 ),
               ),
@@ -468,7 +638,7 @@ class _CounterState extends ConsumerState<_Counter> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _PanelTitle(copy('Current bill')),
-                    if (_confirmedRetail != null)
+                    if (_confirmedRetail != null || _confirmedRequest != null)
                       _Empty(
                         copy(
                           'A confirmed sale is waiting to be reconciled. Retry before taking payment again.',
@@ -515,18 +685,18 @@ class _CounterState extends ConsumerState<_Counter> {
                     const SizedBox(height: 12),
                     if (retail) ...[
                       DropdownButtonFormField<String>(
-                        initialValue: _retailMethod,
+                        initialValue: _retailMethod == 'mixed' && !mixed
+                            ? 'cash'
+                            : _retailMethod,
+                        key: ValueKey((mixed, _retailMethod)),
                         isExpanded: true,
                         decoration: InputDecoration(
                           labelText: copy('Payment method'),
                         ),
                         items: [
                           for (final method in [
-                            'cash',
-                            'upi',
-                            'card',
-                            'udhar',
-                            'store_credit',
+                            ..._counterTenders,
+                            if (mixed) 'mixed',
                           ])
                             DropdownMenuItem(
                               value: method,
@@ -537,35 +707,59 @@ class _CounterState extends ConsumerState<_Counter> {
                             ? (value) => setState(() {
                                 _retailMethod = value ?? 'cash';
                                 _retailAccount = null;
+                                _selectedAccount = null;
                               })
                             : null,
                       ),
                       if (const {
                         'udhar',
                         'store_credit',
-                      }.contains(_retailMethod))
-                        DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          key: ValueKey(_retailMethod),
-                          initialValue: _retailAccount,
-                          decoration: InputDecoration(
-                            labelText: copy('Customer account'),
-                          ),
-                          items: [
-                            for (final account in accounts)
-                              DropdownMenuItem(
-                                value: account['id'] as String,
-                                child: Text(
-                                  '${_retailAccountLabel(account)} · ${money(_retailMethod == 'udhar' ? (account['limit'] as int) - (account['udhar_balance'] as int) : account['store_credit'] as int)}',
-                                  overflow: TextOverflow.ellipsis,
+                      }.contains(_retailMethod)) ...[
+                        if (accounts.isEmpty)
+                          OutlinedButton(
+                            onPressed: !_editing
+                                ? null
+                                : () async {
+                                    final account = await _findCounterAccount(
+                                      context,
+                                      copy,
+                                    );
+                                    if (!mounted || account == null) return;
+                                    setState(() {
+                                      _retailAccount = account['id'] as String;
+                                      _selectedAccount = account;
+                                    });
+                                  },
+                            child: Text(
+                              _selectedAccount == null
+                                  ? copy('Add a customer account by email')
+                                  : _retailAccountLabel(_selectedAccount!),
+                            ),
+                          )
+                        else
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            key: ValueKey(_retailMethod),
+                            initialValue: _retailAccount,
+                            decoration: InputDecoration(
+                              labelText: copy('Customer account'),
+                            ),
+                            items: [
+                              for (final account in accounts)
+                                DropdownMenuItem(
+                                  value: account['id'] as String,
+                                  child: Text(
+                                    '${_retailAccountLabel(account)} · ${money(_retailMethod == 'udhar' ? (account['limit'] as int) - (account['udhar_balance'] as int) : account['store_credit'] as int)}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
-                          ],
-                          onChanged: _editing
-                              ? (value) =>
-                                    setState(() => _retailAccount = value)
-                              : null,
-                        ),
+                            ],
+                            onChanged: _editing
+                                ? (value) =>
+                                      setState(() => _retailAccount = value)
+                                : null,
+                          ),
+                      ],
                     ] else
                       DropdownButtonFormField<PaymentMethod>(
                         initialValue: _payment,
@@ -646,6 +840,40 @@ class _CounterLine extends StatelessWidget {
   final _Copy copy;
   final ValueChanged<int>? onChange;
 
+  Future<void> _editQuantity(BuildContext context, int maximum) async {
+    var next = quantity;
+    final accepted = await _showAdminDialog<int>(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: Text(copy('Quantity')),
+          content: TextFormField(
+            autofocus: true,
+            initialValue: '$quantity',
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (value) =>
+                setState(() => next = int.tryParse(value) ?? -1),
+            decoration: InputDecoration(labelText: copy('Quantity')),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(copy('Cancel')),
+            ),
+            FilledButton(
+              onPressed: next < 0 || next > maximum
+                  ? null
+                  : () => Navigator.pop(context, next),
+              child: Text(copy('Save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (context.mounted && accepted != null) onChange?.call(accepted);
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = product;
@@ -676,7 +904,15 @@ class _CounterLine extends StatelessWidget {
                     : Icons.remove,
               ),
             ),
-            Text('$quantity'),
+            TextButton(
+              onPressed: item == null || onChange == null
+                  ? null
+                  : () => _editQuantity(
+                      context,
+                      math.min(item.stock, 99) ~/ multiple,
+                    ),
+              child: Text('$quantity'),
+            ),
             IconButton(
               tooltip: copy('Increase quantity'),
               onPressed:

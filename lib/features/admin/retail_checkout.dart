@@ -11,6 +11,19 @@ final _retailCounterEnabled = FutureProvider.autoDispose<bool?>((ref) async {
   }
 });
 
+final _mixedCounterEnabled = FutureProvider.autoDispose<bool?>((ref) async {
+  final client = ref.watch(connectedClientProvider);
+  if (client == null) return null;
+  try {
+    return await client.rpc('mixed_counter_enabled') == true;
+  } on PostgrestException catch (error) {
+    if (error.code == 'PGRST202' || error.code == '42883') return null;
+    rethrow;
+  }
+});
+
+const _counterTenders = ['cash', 'upi', 'card', 'udhar', 'store_credit'];
+
 final _retailOptions = FutureProvider.autoDispose<Map<String, dynamic>>((
   ref,
 ) async {
@@ -30,11 +43,24 @@ List<Map<String, dynamic>> _retailRows(Object? data) =>
 String _retailTenderLabel(_Copy copy, String method) => copy(switch (method) {
   'udhar' => 'Udhar account',
   'store_credit' => 'Store credit',
+  'mixed' => 'Split payment',
   'cash' => 'Cash',
   'upi' => 'UPI',
   'card' => 'Card',
   _ => method,
 });
+
+List<String> _counterTenderPrintLines(
+  _Copy copy,
+  Map<String, dynamic>? retail,
+) => [
+  for (final tender in _retailRows(retail?['tenders']))
+    '${_retailTenderLabel(copy, tender['method'] as String)} · ${money(tender['amount'] as int)}',
+  if (retail?['cash_received'] case final int amount when amount > 0)
+    '${copy('Cash received')} · ${money(amount)}',
+  if (retail?['change_due'] case final int change when change > 0)
+    '${copy('Change to return')} · ${money(change)}',
+];
 
 String _retailAccountLabel(Map<String, dynamic> account) =>
     '${account['customer']} (${account['email']})';
@@ -43,11 +69,16 @@ final _counterSaleTender = FutureProvider.autoDispose
     .family<Map<String, dynamic>?, String>((ref, id) async {
       final client = ref.watch(connectedClientProvider);
       if (client == null) return null;
-      final data = await client.rpc(
-        'get_counter_retail_sale',
-        params: {'p_order': id},
-      );
-      return data == null ? null : _retailMap(data);
+      try {
+        final data = await client.rpc(
+          'get_counter_retail_sale',
+          params: {'p_order': id},
+        );
+        return data == null ? null : _retailMap(data);
+      } on PostgrestException catch (error) {
+        if (error.code == 'PGRST202' || error.code == '42883') return null;
+        rethrow;
+      }
     });
 
 final _counterReturnHistory = FutureProvider.autoDispose
@@ -114,6 +145,8 @@ class _RetailReturns extends ConsumerWidget {
                 [
                   for (final line in _retailRows(note['lines']))
                     '${line['quantity']} × ${line['name']}',
+                  for (final tender in _retailRows(note['refund_tenders']))
+                    '${_retailTenderLabel(copy, tender['method'] as String)} ${money(tender['amount'] as int)}',
                   if (note['exchange_order_id'] != null)
                     '${copy('Replacement sale')} ${_orderNumber(note['exchange_order_id'] as String)}',
                   if (note['cash_difference'] case final int difference)
@@ -130,7 +163,8 @@ class _RetailReturns extends ConsumerWidget {
                     PosPaper.wide,
                   );
                   if (context.mounted &&
-                      ref.read(userProvider).valueOrNull?.isAdmin == true) {
+                      ref.read(userProvider).valueOrNull?.can('returns') ==
+                          true) {
                     await _savePosPdf('credit-note-${note['id']}.pdf', pdf);
                   }
                 }),
@@ -225,7 +259,7 @@ class _RetailReturnDialogState extends ConsumerState<_RetailReturnDialog> {
   }
 
   bool get _accountSale =>
-      const {'udhar', 'store_credit'}.contains(widget.method);
+      const {'udhar', 'store_credit', 'mixed'}.contains(widget.method);
 
   @override
   void dispose() {
@@ -313,7 +347,9 @@ class _RetailReturnDialogState extends ConsumerState<_RetailReturnDialog> {
                   Text(
                     copy(
                       _accountSale || _storeCreditAccount != null
-                          ? 'The amount is posted to the customer account.'
+                          ? widget.method == 'mixed'
+                                ? 'Use the confirmed credit note to settle the split refund.'
+                                : 'The amount is posted to the customer account.'
                           : 'Refund the original payment method.',
                     ),
                   ),
@@ -345,8 +381,35 @@ class _RetailReturnDialogState extends ConsumerState<_RetailReturnDialog> {
         };
       }
       await _requests?.save(_confirmed!);
-      await client.rpc('record_counter_item_return', params: _confirmed!);
+      final note = _retailMap(
+        await client.rpc('record_counter_item_return', params: _confirmed!),
+      );
       await _requests?.clear();
+      final tenders = _retailRows(note['refund_tenders']);
+      if (mounted && tenders.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(copy('Refund settlement')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final tender in tenders)
+                  _AmountRow(
+                    _retailTenderLabel(copy, tender['method'] as String),
+                    tender['amount'] as int,
+                  ),
+              ],
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(copy('Close')),
+              ),
+            ],
+          ),
+        );
+      }
       if (mounted) {
         setState(() => _busy = false);
         Navigator.pop(context, true);
@@ -511,6 +574,323 @@ class _RetailReturnDialogState extends ConsumerState<_RetailReturnDialog> {
       ],
     );
   }
+}
+
+Future<bool?> _reviewCounterPayment(
+  BuildContext context,
+  _Copy copy,
+  int total,
+  String method, {
+  bool accountSale = false,
+}) async {
+  bool upiVerified = false;
+  String received = '';
+  return _showAdminDialog<bool>(
+    context: context,
+    builder: (_) => StatefulBuilder(
+      builder: (context, setState) {
+        final cash = received.trim().isEmpty ? total : _parsePaise(received);
+        final valid = switch (method) {
+          'cash' => cash != null && cash >= total,
+          'upi' => upiVerified,
+          _ => true,
+        };
+        return AlertDialog(
+          scrollable: true,
+          title: Text(copy('Complete sale')),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _AmountRow(copy('Total'), total, strong: true),
+              Text(_retailTenderLabel(copy, method)),
+              if (accountSale)
+                Text(copy('This bill is posted to the customer account.')),
+              if (method == 'cash') ...[
+                TextField(
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: copy('Cash received'),
+                    hintText: money(total),
+                  ),
+                  onChanged: (value) => setState(() => received = value),
+                ),
+                if (cash != null && cash >= total)
+                  _AmountRow(copy('Change to return'), cash - total),
+              ],
+              if (method == 'upi')
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: upiVerified,
+                  onChanged: (value) =>
+                      setState(() => upiVerified = value == true),
+                  title: Text(
+                    copy(
+                      'I verified the UPI amount in the shop’s bank or merchant app.',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(copy('Cancel')),
+            ),
+            FilledButton(
+              onPressed: valid ? () => Navigator.pop(context, true) : null,
+              child: Text(copy('Record sale')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _MixedTenderDialog extends ConsumerStatefulWidget {
+  const _MixedTenderDialog({required this.copy, required this.total});
+
+  final _Copy copy;
+  final int total;
+
+  @override
+  ConsumerState<_MixedTenderDialog> createState() => _MixedTenderDialogState();
+}
+
+class _MixedTenderDialogState extends ConsumerState<_MixedTenderDialog> {
+  final _inputs = {
+    for (final method in _counterTenders) method: TextEditingController(),
+  };
+  final _cash = TextEditingController();
+  bool _upiVerified = false;
+  Map<String, dynamic>? _account;
+
+  @override
+  void dispose() {
+    for (final controller in _inputs.values) {
+      controller.dispose();
+    }
+    _cash.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    final amounts = {
+      for (final entry in _inputs.entries)
+        if (entry.value.text.trim().isNotEmpty)
+          entry.key: _parsePaise(entry.value.text),
+    };
+    final tenders = <String, int>{
+      for (final entry in amounts.entries)
+        if (entry.value != null && entry.value! > 0) entry.key: entry.value!,
+    };
+    final paid = tenders.values.fold(0, (sum, amount) => sum + amount);
+    final cash = tenders['cash'] ?? 0;
+    final received = cash == 0 ? 0 : _parsePaise(_cash.text);
+    final upi = tenders.containsKey('upi');
+    final needsAccount =
+        tenders.containsKey('udhar') || tenders.containsKey('store_credit');
+    final valid =
+        amounts.values.every((amount) => amount != null) &&
+        paid == widget.total &&
+        tenders.length > 1 &&
+        received != null &&
+        received >= cash &&
+        (!upi || _upiVerified) &&
+        (!needsAccount || _account != null);
+
+    Widget amountField(
+      TextEditingController controller,
+      String label, {
+      bool upi = false,
+    }) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextField(
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label, prefixText: '₹ '),
+        onChanged: (_) => setState(() {
+          if (upi) _upiVerified = false;
+        }),
+      ),
+    );
+
+    return AlertDialog(
+      scrollable: true,
+      title: Text(copy('Split payment')),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _AmountRow(copy('Total'), widget.total, strong: true),
+            _AmountRow(
+              copy('Enter exact payment amounts'),
+              widget.total - paid,
+            ),
+            for (final entry in _inputs.entries)
+              amountField(
+                entry.value,
+                _retailTenderLabel(copy, entry.key),
+                upi: entry.key == 'upi',
+              ),
+            if (cash > 0) ...[
+              amountField(_cash, copy('Cash received')),
+              if (received != null && received >= cash)
+                _AmountRow(copy('Change to return'), received - cash),
+            ],
+            if (upi)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _upiVerified,
+                onChanged: (value) =>
+                    setState(() => _upiVerified = value == true),
+                title: Text(
+                  copy(
+                    'I verified the UPI amount in the shop’s bank or merchant app.',
+                  ),
+                ),
+              ),
+            if (needsAccount)
+              OutlinedButton(
+                onPressed: () async {
+                  final account = await _findCounterAccount(context, copy);
+                  if (mounted && account != null) {
+                    setState(() => _account = account);
+                  }
+                },
+                child: Text(
+                  _account == null
+                      ? copy('Add a customer account by email')
+                      : _retailAccountLabel(_account!),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(copy('Cancel')),
+        ),
+        FilledButton(
+          onPressed: !valid
+              ? null
+              : () => Navigator.pop(context, <String, dynamic>{
+                  'p_tenders': tenders,
+                  'p_account_id': needsAccount ? _account!['id'] : null,
+                  'p_cash_received': received,
+                  'p_upi_verified': upi && _upiVerified,
+                }),
+          child: Text(copy('Record sale')),
+        ),
+      ],
+    );
+  }
+}
+
+Future<Map<String, dynamic>?> _findCounterAccount(
+  BuildContext context,
+  _Copy copy,
+) => _showAdminDialog<Map<String, dynamic>>(
+  context: context,
+  builder: (_) => _CounterAccountDialog(copy: copy),
+);
+
+class _CounterAccountDialog extends ConsumerStatefulWidget {
+  const _CounterAccountDialog({required this.copy});
+
+  final _Copy copy;
+
+  @override
+  ConsumerState<_CounterAccountDialog> createState() =>
+      _CounterAccountDialogState();
+}
+
+class _CounterAccountDialogState extends ConsumerState<_CounterAccountDialog> {
+  final _email = TextEditingController();
+  String? _status;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _find() async {
+    if (_busy) return;
+    final client = ref.read(connectedClientProvider);
+    if (client == null) return;
+    setState(() {
+      _busy = true;
+      _status = null;
+    });
+    try {
+      final result = await client.rpc(
+        'lookup_counter_customer',
+        params: {'p_email': _email.text.trim()},
+      );
+      if (!mounted) return;
+      if (result is Map) {
+        Navigator.pop(context, _retailMap(result));
+      } else {
+        setState(
+          () => _status = widget.copy(
+            'Choose an active approved customer account.',
+          ),
+        );
+      }
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _status = widget.copy(
+          error.code == 'PGRST202' || error.code == '42883'
+              ? 'Account search requires a database update.'
+              : 'Choose an active approved customer account.',
+        );
+      });
+    } catch (_) {
+      if (mounted) setState(() => _status = widget.copy('Try again'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: Text(widget.copy('Add a customer account by email')),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _email,
+          autofocus: true,
+          enabled: !_busy,
+          keyboardType: TextInputType.emailAddress,
+          onSubmitted: (_) => _find(),
+          decoration: InputDecoration(labelText: widget.copy('Email')),
+        ),
+        if (_status != null) Semantics(liveRegion: true, child: Text(_status!)),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.pop(context),
+        child: Text(widget.copy('Cancel')),
+      ),
+      FilledButton(
+        onPressed: _busy ? null : _find,
+        child: Text(widget.copy('Find account')),
+      ),
+    ],
+  );
 }
 
 class _CounterUnitSelection extends StatelessWidget {
@@ -724,6 +1104,7 @@ class _RetailOptionsDialogState extends ConsumerState<_RetailOptionsDialog> {
   Widget build(BuildContext context) {
     final copy = widget.copy;
     final options = ref.watch(_retailOptions);
+    final mixed = ref.watch(_mixedCounterEnabled).valueOrNull;
     final units = _retailRows(
       options.valueOrNull?['units'],
     ).where((unit) => unit['product_id'] == _product);
@@ -778,6 +1159,21 @@ class _RetailOptionsDialogState extends ConsumerState<_RetailOptionsDialog> {
                 child: Text(copy('Product HSN and GST')),
               ),
             ],
+            if (mixed != null)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(copy('Enable split payments')),
+                value: mixed,
+                onChanged: (value) => _perform(context, () async {
+                  await ref
+                      .read(connectedClientProvider)
+                      ?.rpc(
+                        'save_mixed_counter_enabled',
+                        params: {'p_enabled': value},
+                      );
+                  if (mounted) ref.invalidate(_mixedCounterEnabled);
+                }),
+              ),
             const Divider(),
             Text(
               copy(
@@ -915,7 +1311,7 @@ class _RetailInvoiceButton extends ConsumerWidget {
       final data = _retailMap(invoice);
       final bytes = await _retailInvoicePdf(data, copy);
       if (!context.mounted ||
-          ref.read(userProvider).valueOrNull?.isAdmin != true) {
+          ref.read(userProvider).valueOrNull?.can('counter') != true) {
         return;
       }
       await _savePosPdf('counter-invoice-$orderId.pdf', bytes);
@@ -978,6 +1374,8 @@ Future<Uint8List> _retailInvoicePdf(
         pw.SizedBox(height: 12),
         pw.Text('${copy('Total')} ${money(data['total'] as int)}'),
         pw.Text(_retailTenderLabel(copy, data['tender'] as String)),
+        for (final detail in _counterTenderPrintLines(copy, data))
+          pw.Text(detail),
         if ((data['paid_without_cash'] as int) > 0)
           pw.Text(
             '${copy('Posted to account')} ${money(data['paid_without_cash'] as int)}',

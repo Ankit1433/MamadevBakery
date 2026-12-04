@@ -25,9 +25,7 @@ class _ReceiptButtonState extends ConsumerState<_ReceiptButton> {
     final name = ref.read(storeNameProvider);
     final address = ref.read(storeAddressProvider);
     await _perform(context, () async {
-      final retail =
-          order.fulfillment == Fulfillment.counter &&
-              ref.read(_retailCounterEnabled).valueOrNull == true
+      final retail = order.fulfillment == Fulfillment.counter
           ? await ref.read(_counterSaleTender(order.id).future)
           : null;
       final bytes = await _receiptPdf(
@@ -37,7 +35,12 @@ class _ReceiptButtonState extends ConsumerState<_ReceiptButton> {
         address: address,
         copy: widget.copy,
       );
-      if (!mounted || ref.read(userProvider).valueOrNull?.isAdmin != true) {
+      final actor = ref.read(userProvider).valueOrNull;
+      if (!mounted ||
+          actor?.can(
+                order.fulfillment == Fulfillment.counter ? 'counter' : 'orders',
+              ) !=
+              true) {
         return;
       }
       final number = _orderNumber(order.id).substring(1);
@@ -114,8 +117,12 @@ Future<Uint8List> _receiptPdf(
         pw.Text(
           '${_retailTenderLabel(copy, retail?['tender'] as String? ?? order.payment.label)} · ${_paymentLabel(order, copy)}',
         ),
-        if (retail?['paid_without_cash'] case final int amount when amount > 0)
-          pw.Text('${copy('Posted to account')} ${money(amount)}'),
+        for (final detail in _counterTenderPrintLines(copy, retail))
+          pw.Text(detail),
+        if (retail?['tender'] != 'mixed')
+          if (retail?['paid_without_cash'] case final int amount
+              when amount > 0)
+            pw.Text('${copy('Posted to account')} ${money(amount)}'),
       ],
     ),
   );
@@ -247,9 +254,7 @@ class _CounterPdfMenu extends ConsumerWidget {
         ],
         onSelected: (option) => _perform(context, () async {
           final paper = option.paper;
-          final retail = ref.read(_retailCounterEnabled).valueOrNull == true
-              ? await ref.read(_counterSaleTender(order.id).future)
-              : null;
+          final retail = await ref.read(_counterSaleTender(order.id).future);
           final bytes = await posThermalReceipt(
             order,
             ref.read(storeNameProvider),
@@ -257,10 +262,13 @@ class _CounterPdfMenu extends ConsumerWidget {
             paymentDescription: retail == null
                 ? null
                 : _retailTenderLabel(copy, retail['tender'] as String),
-            accountAmount: retail?['paid_without_cash'] as int? ?? 0,
+            accountAmount: retail?['tender'] == 'mixed'
+                ? 0
+                : retail?['paid_without_cash'] as int? ?? 0,
+            paymentDetails: _counterTenderPrintLines(copy, retail),
           );
           if (!context.mounted ||
-              ref.read(userProvider).valueOrNull?.isAdmin != true) {
+              ref.read(userProvider).valueOrNull?.can('counter') != true) {
             return;
           }
           if (option.print) {
@@ -312,7 +320,7 @@ class _CounterCreditNoteButton extends ConsumerWidget {
           PosPaper.wide,
         );
         if (!context.mounted ||
-            ref.read(userProvider).valueOrNull?.isAdmin != true) {
+            ref.read(userProvider).valueOrNull?.can('returns') != true) {
           return;
         }
         await _savePosPdf('credit-note-${note['id']}.pdf', bytes);

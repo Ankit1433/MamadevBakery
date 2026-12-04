@@ -232,3 +232,29 @@ class RetailRequestStore {
 
   Future<void> clear() => _preferences.remove(_key);
 }
+
+/// Shortcuts are personal to this clerk and till. Sales always recheck the
+/// current product and its available stock before a shortcut is accepted.
+class CounterShortcutStore {
+  CounterShortcutStore(String scope, {SharedPreferencesAsync? preferences})
+    : _key = 'bakery.pos.v1.$scope.shortcuts',
+      _preferences = preferences ?? SharedPreferencesAsync();
+
+  final String _key;
+  final SharedPreferencesAsync _preferences;
+  Future<void> _writes = Future.value();
+
+  Future<List<String>> favorites() async {
+    final ids = await _preferences.getStringList(_key) ?? const [];
+    return ids.toSet().take(8).toList();
+  }
+
+  Future<void> save(List<String> favorites) {
+    final snapshot = favorites.toSet().take(8).toList();
+    final write = _writes.then(
+      (_) => _preferences.setStringList(_key, snapshot),
+    );
+    _writes = write.catchError((Object _) {});
+    return write;
+  }
+}

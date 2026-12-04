@@ -4,7 +4,7 @@ final _advancedPosEnabled = FutureProvider.autoDispose<bool>((ref) async {
   final client = ref.watch(connectedClientProvider);
   if (!advancedPosBuild ||
       client == null ||
-      ref.watch(userProvider).valueOrNull?.isAdmin != true) {
+      ref.watch(userProvider).valueOrNull?.can('counter') != true) {
     return false;
   }
   try {
@@ -92,7 +92,7 @@ class _AdvancedPosPanel extends ConsumerWidget {
     if (!advancedPosBuild || kIsWeb) return const SizedBox.shrink();
     final staff = ref.watch(userProvider).valueOrNull;
     final client = ref.watch(connectedClientProvider);
-    if (staff?.isAdmin != true || client == null) {
+    if (staff?.can('counter') != true || client == null) {
       return const SizedBox.shrink();
     }
     return _AdvancedPosSession(

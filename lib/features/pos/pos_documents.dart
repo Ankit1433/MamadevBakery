@@ -76,6 +76,7 @@ Future<Uint8List> posThermalReceipt(
   PosPaper paper, {
   String? paymentDescription,
   int accountAmount = 0,
+  List<String> paymentDetails = const [],
 }) => _receipt(
   store: store,
   title: 'Cash register receipt',
@@ -90,6 +91,7 @@ Future<Uint8List> posThermalReceipt(
   annotations: [
     order.createdAt.toLocal().toString(),
     paymentDescription ?? order.payment.label,
+    ...paymentDetails,
     if (accountAmount > 0) 'Posted to account: ${money(accountAmount)}',
     if (order.status == OrderStatus.refunded) 'Refund recorded',
   ],
@@ -140,6 +142,9 @@ Future<Uint8List> posCreditNote(
       if (note['settlement'] == 'udhar') 'Account settlement: Udhar',
       if (note['settlement'] == 'store_credit')
         'Account settlement: store credit',
+      if (note['refund_tenders'] case final List rows)
+        for (final row in rows.cast<Map>())
+          '${row['method']}: ${money(row['amount'] as int)}',
       if (note['exchange_order_id'] case final String replacement)
         'Replacement sale: $replacement',
       if (note['cash_difference'] case final int difference)

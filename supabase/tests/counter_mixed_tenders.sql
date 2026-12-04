@@ -64,6 +64,11 @@ begin
     or jsonb_array_length(bill -> 'tenders') <> 5 then raise exception 'Invalid mixed sale receipt: %', bill; end if;
   if (public.get_counter_retail_sale(sale) -> 'tenders') is distinct from (bill -> 'tenders')
     then raise exception 'Receipt does not reflect the mixed ledger'; end if;
+  if not (public.get_my_counter_shortcuts() -> 'popular_product_ids') @> jsonb_build_array(item)
+    or not exists (
+      select 1 from jsonb_array_elements(public.get_my_counter_shortcuts() -> 'recent') recent
+      where recent->>'id' = sale::text
+    ) then raise exception 'Counter shortcuts did not include the clerk sale'; end if;
   if public.place_mixed_counter_order(receipt, lines, tenders, account, 9000, 2000, true)->>'id' <> sale::text
     then raise exception 'Sale retry produced a different order'; end if;
   if (select (p ->> 'stock')::integer from jsonb_array_elements(public.list_products()) p
