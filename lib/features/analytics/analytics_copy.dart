@@ -1,7 +1,7 @@
 part of 'analytics_panel.dart';
 
 String _translateAnalytics(String language, String english) {
-  final translated = _copyByMessage[english];
+  final translated = _copyByMessage[english] ?? _businessEditionCopy[english];
   return switch (language) {
     'gu' => translated?.$1 ?? english,
     'hi' => translated?.$2 ?? english,

@@ -65,21 +65,25 @@ String _csvCell(Object? value) {
   return '"${safe.replaceAll('"', '""')}"';
 }
 
-Future<Uint8List> _analyticsPdf(
-  _Row report,
-  String Function(String) copy,
-) async {
+Future<pw.ThemeData> _analyticsPdfTheme() async {
   final files = await Future.wait([
     rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
     rootBundle.load('assets/fonts/Roboto-Bold.ttf'),
     rootBundle.load('assets/fonts/NotoSansGujarati-Regular.ttf'),
     rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf'),
   ]);
-  final theme = pw.ThemeData.withFont(
+  return pw.ThemeData.withFont(
     base: pw.Font.ttf(files[0]),
     bold: pw.Font.ttf(files[1]),
     fontFallback: [pw.Font.ttf(files[2]), pw.Font.ttf(files[3])],
   );
+}
+
+Future<Uint8List> _analyticsPdf(
+  _Row report,
+  String Function(String) copy,
+) async {
+  final theme = await _analyticsPdfTheme();
   final document = pw.Document(title: copy('Business analytics'));
   final summary = _row(report['summary']);
   String formatMoney(Object? value) =>
@@ -127,3 +131,39 @@ Future<Uint8List> _analyticsPdf(
   );
   return document.save();
 }
+
+Future<Uint8List> _dailyBusinessPdf(
+  String day,
+  Iterable<(String, String)> rows,
+  String Function(String) copy,
+) async {
+  final theme = await _analyticsPdfTheme();
+  final title = copy('Daily shop summary');
+  final document = pw.Document(title: title);
+  document.addPage(
+    pw.MultiPage(
+      theme: theme,
+      build: (context) => [
+        pw.Text(
+          title,
+          style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+        ),
+        pw.Text('$day · ${copy('Surat time')}'),
+        pw.SizedBox(height: 12),
+        pw.TableHelper.fromTextArray(
+          data: [
+            for (final (label, value) in rows) [label, value],
+          ],
+        ),
+        pw.SizedBox(height: 8),
+        pw.Text(copy('Internal management report')),
+      ],
+    ),
+  );
+  return document.save();
+}
+
+Future<bool> _openWhatsAppDraft(String text) => launchUrl(
+  Uri.https('wa.me', '/', {'text': text}),
+  mode: LaunchMode.externalApplication,
+);

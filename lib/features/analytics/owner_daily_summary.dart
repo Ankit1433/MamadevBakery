@@ -8,11 +8,18 @@ final _ownerSummaryProvider = FutureProvider.autoDispose.family<_Row?, String>((
   if (client == null) return null;
   try {
     return _row(
-      await client.rpc('get_bakery_owner_day', params: {'p_day': day}),
+      await client.rpc('get_bakery_business_day', params: {'p_day': day}),
     );
   } on PostgrestException catch (error) {
-    if (_missingRpc(error)) return null;
-    rethrow;
+    if (!_missingRpc(error)) rethrow;
+    try {
+      return _row(
+        await client.rpc('get_bakery_owner_day', params: {'p_day': day}),
+      );
+    } on PostgrestException catch (legacyError) {
+      if (_missingRpc(legacyError)) return null;
+      rethrow;
+    }
   }
 });
 
@@ -51,6 +58,45 @@ class _OwnerDailySummaryCardState extends ConsumerState<OwnerDailySummaryCard> {
     widget.languageCode ?? Localizations.localeOf(context).languageCode,
     english,
   );
+
+  Future<void> _export(String day, _Row data, {required bool asPdf}) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final rows = _dailyBusinessRows(data, _copy);
+      if (asPdf) {
+        final bytes = await _dailyBusinessPdf(day, rows, _copy);
+        if (!mounted || ref.read(userProvider).valueOrNull?.isAdmin != true) {
+          return;
+        }
+        await FilePicker.platform.saveFile(
+          fileName: 'bakery-daily-summary-$day.pdf',
+          type: FileType.custom,
+          allowedExtensions: const ['pdf'],
+          bytes: bytes,
+        );
+      } else {
+        final draft = [
+          _copy('Daily shop summary'),
+          '$day · ${_copy('Surat time')}',
+          for (final (label, value) in rows) '$label  $value',
+        ].join('\n');
+        if (!await _openWhatsAppDraft(draft)) {
+          throw StateError('WhatsApp unavailable');
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_copy('Could not export the summary. Try again.')),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   Future<void> _editGoals(String day, _Row record) async {
     final client = ref.read(connectedClientProvider);
@@ -177,6 +223,31 @@ class _OwnerDailySummaryCardState extends ConsumerState<OwnerDailySummaryCard> {
               ],
             ),
             const SizedBox(height: 8),
+            if (data.containsKey('gross_sales_paise')) ...[
+              _BusinessDayDetails(data: data, copy: _copy),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () => _export(day, data, asPdf: true),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: Text(_copy('Export daily PDF')),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () => _export(day, data, asPdf: false),
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    label: Text(_copy('Share via WhatsApp')),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
             Text(
               _copy('Recorded results'),
               style: Theme.of(context).textTheme.titleMedium,
@@ -335,6 +406,83 @@ class _DailyGoalsDialogState extends State<_DailyGoalsDialog> {
           Navigator.pop(context, (revenue: _revenue, margin: _margin));
         },
         child: Text(widget.copy('Save')),
+      ),
+    ],
+  );
+}
+
+const _businessDayMetrics = {
+  'gross_sales_paise': 'Total sales before refunds',
+  'counter_sales_paise': 'Counter sales before refunds',
+  'online_sales_paise': 'Online orders before refunds',
+  'gross_profit_paise': 'Gross profit after refunds',
+  'recorded_expenses_paise': 'Recorded operating expenses',
+  'estimated_operating_profit_paise': 'Estimated operating profit',
+  'cash_collections_paise': 'Cash collected',
+  'upi_collections_paise': 'UPI collected',
+  'card_collections_paise': 'Card collected',
+  'udhar_outstanding_paise': 'Customer Udhar outstanding',
+  'suppliers_outstanding_paise': 'Supplier invoices outstanding',
+  'payment_returns_paise': 'Recorded returns and refunds',
+};
+
+List<(String, String)> _dailyBusinessRows(
+  _Row data,
+  String Function(String) copy,
+) => [
+  for (final entry in _businessDayMetrics.entries)
+    (
+      copy(entry.value),
+      data[entry.key] == null
+          ? copy('Unavailable')
+          : money(_integer(data[entry.key])),
+    ),
+  (copy('Net sales'), money(_integer(data['net_revenue_paise']))),
+  (copy('Recorded refunds'), money(_integer(data['refunds_paise']))),
+  (copy('Return and refund events'), '${_integer(data['return_count'])}'),
+  (copy('Orders to review in Fulfilment'), '${_integer(data['open_orders'])}'),
+  (
+    copy('Low-stock products to review in Inventory'),
+    '${_integer(data['low_stock_products'])}',
+  ),
+  (
+    copy('Products with units expiring within seven days'),
+    '${_integer(data['expiring_products'])}',
+  ),
+  (
+    copy('Revenue goal'),
+    data['revenue_goal_paise'] == null
+        ? copy('Unavailable')
+        : money(_integer(data['revenue_goal_paise'])),
+  ),
+  (
+    copy('Gross margin goal'),
+    data['margin_goal_bps'] == null
+        ? copy('Unavailable')
+        : '${_decimalAmount(_integer(data['margin_goal_bps']))}%',
+  ),
+];
+
+class _BusinessDayDetails extends StatelessWidget {
+  const _BusinessDayDetails({required this.data, required this.copy});
+  final _Row data;
+  final String Function(String) copy;
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    tilePadding: EdgeInsets.zero,
+    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+    title: Text(copy('Sales, collections and balances')),
+    children: [
+      for (final entry in _businessDayMetrics.entries)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            '${copy(entry.value)} · ${data[entry.key] == null ? copy('Unavailable') : money(_integer(data[entry.key]))}',
+          ),
+        ),
+      Text(
+        '${copy('Return and refund events')} · ${_integer(data['return_count'])}',
       ),
     ],
   );
