@@ -47,6 +47,24 @@ if (( count >= 30 )); then
 fi
 if (( count >= 39 )); then
   "${psql[@]}" <scripts/qa/upgrade-before-39.sql
+  "${psql[@]}" <<'SQL'
+do $$
+declare
+  definition text := pg_get_functiondef(
+    'public.record_counter_item_return(uuid,uuid,jsonb,text,jsonb,uuid,bigint,bigint)'::regprocedure
+  );
+  edited text;
+begin
+  -- Reproduce an equivalent body saved through a SQL editor with Windows
+  -- line endings and different keyword casing and indentation.
+  edited := replace(definition, E'\nbegin\n', E'\r\n  BEGIN\r\n');
+  if edited = definition then
+    raise exception 'Expected to reformat the baseline return function';
+  end if;
+  execute edited;
+end;
+$$;
+SQL
 fi
 
 migration_history() {
