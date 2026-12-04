@@ -11,10 +11,13 @@ final _financialSnapshot = FutureProvider.autoDispose<_OpsRow?>((ref) async {
   }
 });
 
+enum _AccountingFocus { suppliers, credit, expenses }
+
 class _ShopAccounting extends ConsumerWidget {
-  const _ShopAccounting({required this.copy});
+  const _ShopAccounting({required this.copy, this.focus});
 
   final _Copy copy;
+  final _AccountingFocus? focus;
 
   Future<void> _record(
     BuildContext context,
@@ -41,7 +44,12 @@ class _ShopAccounting extends ConsumerWidget {
         },
       ),
     );
-    if (saved == true && context.mounted) ref.invalidate(_financialSnapshot);
+    if (saved == true && context.mounted) {
+      ref.invalidate(_financialSnapshot);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(copy('Entry saved.'))));
+    }
   }
 
   Future<void> _approve(BuildContext context, WidgetRef ref) async {
@@ -58,7 +66,12 @@ class _ShopAccounting extends ConsumerWidget {
         },
       ),
     );
-    if (saved == true && context.mounted) ref.invalidate(_financialSnapshot);
+    if (saved == true && context.mounted) {
+      ref.invalidate(_financialSnapshot);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(copy('Credit limit saved.'))));
+    }
   }
 
   @override
@@ -85,156 +98,165 @@ class _ShopAccounting extends ConsumerWidget {
                 'Internal shop records. Record money only after it changes hands.',
               ),
             ),
-            _Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _PanelTitle(copy('Supplier invoice balances')),
-                  if (_opsRows(snapshot['payables']).isEmpty)
-                    _Empty(copy('No supplier invoices.')),
-                  for (final row in _opsRows(snapshot['payables']))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${row['supplier']} · ${row['invoice_number']}',
-                      ),
-                      subtitle: Text(
-                        '${row['purchased_on']} · ${copy('Outstanding')} ${money(_opsInt(row, 'due'))}',
-                      ),
-                      trailing: _opsInt(row, 'due') > 0
-                          ? TextButton(
-                              onPressed: () => _record(
-                                context,
-                                ref,
-                                'record_shop_supplier_payment',
-                                'Record supplier payment',
-                                parameters: {'p_purchase_id': row['id']},
-                              ),
-                              child: Text(copy('Record payment')),
-                            )
-                          : null,
-                    ),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: Text(copy('Recent supplier payments')),
-                    children: [
-                      for (final row in _opsRows(snapshot['supplier_payments']))
-                        ListTile(
-                          title: Text(
-                            '${row['invoice_number']} · ${row['reference']}',
-                          ),
-                          subtitle: Text(
-                            '${row['occurred_on']} · ${money(_opsInt(row, 'amount'))}',
-                          ),
-                          trailing:
-                              _opsInt(row, 'amount') > 0 &&
-                                  row['reversed'] != true
-                              ? TextButton(
-                                  onPressed: () => _record(
-                                    context,
-                                    ref,
-                                    'record_shop_supplier_payment',
-                                    'Reverse supplier payment',
-                                    parameters: {
-                                      'p_purchase_id': row['purchase_id'],
-                                      'p_reverses': row['id'],
-                                    },
-                                    amount: _opsInt(row, 'amount'),
-                                  ),
-                                  child: Text(copy('Reverse')),
-                                )
-                              : null,
+            if (focus == null || focus == _AccountingFocus.suppliers)
+              _Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _PanelTitle(copy('Supplier invoice balances')),
+                    if (_opsRows(snapshot['payables']).isEmpty)
+                      _Empty(copy('No supplier invoices.')),
+                    for (final row in _opsRows(snapshot['payables']))
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${row['supplier']} · ${row['invoice_number']}',
                         ),
-                    ],
-                  ),
-                ],
+                        subtitle: Text(
+                          '${row['purchased_on']} · ${copy('Outstanding')} ${money(_opsInt(row, 'due'))}',
+                        ),
+                        trailing: _opsInt(row, 'due') > 0
+                            ? TextButton(
+                                onPressed: () => _record(
+                                  context,
+                                  ref,
+                                  'record_shop_supplier_payment',
+                                  'Record supplier payment',
+                                  parameters: {'p_purchase_id': row['id']},
+                                ),
+                                child: Text(copy('Record payment')),
+                              )
+                            : null,
+                      ),
+                    ExpansionTile(
+                      key: const PageStorageKey('supplier-payment-history'),
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(copy('Recent supplier payments')),
+                      children: [
+                        for (final row in _opsRows(
+                          snapshot['supplier_payments'],
+                        ))
+                          ListTile(
+                            title: Text(
+                              '${row['invoice_number']} · ${row['reference']}',
+                            ),
+                            subtitle: Text(
+                              '${row['occurred_on']} · ${money(_opsInt(row, 'amount'))}',
+                            ),
+                            trailing:
+                                _opsInt(row, 'amount') > 0 &&
+                                    row['reversed'] != true
+                                ? TextButton(
+                                    onPressed: () => _record(
+                                      context,
+                                      ref,
+                                      'record_shop_supplier_payment',
+                                      'Reverse supplier payment',
+                                      parameters: {
+                                        'p_purchase_id': row['purchase_id'],
+                                        'p_reverses': row['id'],
+                                      },
+                                      amount: _opsInt(row, 'amount'),
+                                    ),
+                                    child: Text(copy('Reverse')),
+                                  )
+                                : null,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            _Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _PanelTitle(copy('Udhar accounts')),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton(
-                      onPressed: () => _approve(context, ref),
-                      child: Text(copy('Approve credit limit')),
-                    ),
-                  ),
-                  if (_opsRows(snapshot['credit_accounts']).isEmpty)
-                    _Empty(copy('No approved Udhar accounts.')),
-                  for (final account in _opsRows(snapshot['credit_accounts']))
-                    _CreditAccountRow(
-                      copy: copy,
-                      account: account,
-                      entries: _opsRows(snapshot['credit_entries'])
-                          .where(
-                            (entry) => entry['account_id'] == account['id'],
-                          )
-                          .toList(),
-                      add: (repayment) => _record(
-                        context,
-                        ref,
-                        'record_shop_credit_entry',
-                        repayment ? 'Record repayment' : 'Record Udhar charge',
-                        parameters: {'p_account_id': account['id']},
-                        repayment: repayment,
+            if (focus == null) const SizedBox(height: 14),
+            if (focus == null || focus == _AccountingFocus.credit)
+              _Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _PanelTitle(copy('Udhar accounts')),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton(
+                        onPressed: () => _approve(context, ref),
+                        child: Text(copy('Approve credit limit')),
                       ),
                     ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            _Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _PanelTitle(copy('Shop expenses')),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton(
-                      onPressed: () => _record(
-                        context,
-                        ref,
-                        'record_shop_expense',
-                        'Record expense',
-                        expense: true,
-                      ),
-                      child: Text(copy('Record expense')),
-                    ),
-                  ),
-                  for (final row in _opsRows(snapshot['expenses']))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${copy(_expenseLabels[row['category']] ?? 'Other')} · ${row['reference']}',
-                      ),
-                      subtitle: Text(
-                        '${row['occurred_on']} · ${money(_opsInt(row, 'amount'))}',
-                      ),
-                      trailing:
-                          _opsInt(row, 'amount') > 0 && row['reversed'] != true
-                          ? TextButton(
-                              onPressed: () => _record(
-                                context,
-                                ref,
-                                'record_shop_expense',
-                                'Reverse expense',
-                                parameters: {
-                                  'p_category': row['category'],
-                                  'p_reverses': row['id'],
-                                },
-                                amount: _opsInt(row, 'amount'),
-                              ),
-                              child: Text(copy('Reverse')),
+                    if (_opsRows(snapshot['credit_accounts']).isEmpty)
+                      _Empty(copy('No approved Udhar accounts.')),
+                    for (final account in _opsRows(snapshot['credit_accounts']))
+                      _CreditAccountRow(
+                        copy: copy,
+                        account: account,
+                        entries: _opsRows(snapshot['credit_entries'])
+                            .where(
+                              (entry) => entry['account_id'] == account['id'],
                             )
-                          : null,
-                    ),
-                ],
+                            .toList(),
+                        add: (repayment) => _record(
+                          context,
+                          ref,
+                          'record_shop_credit_entry',
+                          repayment
+                              ? 'Record repayment'
+                              : 'Record Udhar charge',
+                          parameters: {'p_account_id': account['id']},
+                          repayment: repayment,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
+            if (focus == null) const SizedBox(height: 14),
+            if (focus == null || focus == _AccountingFocus.expenses)
+              _Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _PanelTitle(copy('Shop expenses')),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton(
+                        onPressed: () => _record(
+                          context,
+                          ref,
+                          'record_shop_expense',
+                          'Record expense',
+                          expense: true,
+                        ),
+                        child: Text(copy('Record expense')),
+                      ),
+                    ),
+                    for (final row in _opsRows(snapshot['expenses']))
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${copy(_expenseLabels[row['category']] ?? 'Other')} · ${row['reference']}',
+                        ),
+                        subtitle: Text(
+                          '${row['occurred_on']} · ${money(_opsInt(row, 'amount'))}',
+                        ),
+                        trailing:
+                            _opsInt(row, 'amount') > 0 &&
+                                row['reversed'] != true
+                            ? TextButton(
+                                onPressed: () => _record(
+                                  context,
+                                  ref,
+                                  'record_shop_expense',
+                                  'Reverse expense',
+                                  parameters: {
+                                    'p_category': row['category'],
+                                    'p_reverses': row['id'],
+                                  },
+                                  amount: _opsInt(row, 'amount'),
+                                ),
+                                child: Text(copy('Reverse')),
+                              )
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
           ],
         );
       },
@@ -260,6 +282,7 @@ class _CreditAccountRow extends StatelessWidget {
     final balance = _opsInt(account, 'balance');
     final limit = _opsInt(account, 'credit_limit');
     return ExpansionTile(
+      key: PageStorageKey('udhar-${account['id']}'),
       tilePadding: EdgeInsets.zero,
       title: Text(account['customer'] as String),
       subtitle: Text(

@@ -3,12 +3,14 @@ part of 'admin.dart';
 class _Dashboard extends ConsumerWidget {
   const _Dashboard({
     required this.copy,
+    required this.allowedSections,
     required this.onSelect,
     required this.onlineRefundAction,
   });
   final Widget Function(BakeryOrder order)? onlineRefundAction;
 
   final _Copy copy;
+  final Set<_Section> allowedSections;
   final ValueChanged<_Section> onSelect;
 
   @override
@@ -22,7 +24,11 @@ class _Dashboard extends ConsumerWidget {
           subtitle:
               '${_dateLabel(current)} · ${ref.watch(storeAddressProvider)}',
         ),
-        _OwnerActionPanel(copy: copy, onSelect: onSelect),
+        _OwnerActionPanel(
+          copy: copy,
+          allowedSections: allowedSections,
+          onSelect: onSelect,
+        ),
         OwnerDailySummaryCard(
           languageCode: copy.hindi ? 'hi' : (copy.gujarati ? 'gu' : 'en'),
         ),
@@ -31,6 +37,7 @@ class _Dashboard extends ConsumerWidget {
             key: ValueKey(staff.id),
             staffId: staff.id,
             copy: copy,
+            allowedSections: allowedSections,
             onSelect: onSelect,
           ),
         const SizedBox(height: 16),
@@ -515,9 +522,14 @@ class _StockAlerts extends ConsumerWidget {
 }
 
 class _OwnerActionPanel extends StatelessWidget {
-  const _OwnerActionPanel({required this.copy, required this.onSelect});
+  const _OwnerActionPanel({
+    required this.copy,
+    required this.allowedSections,
+    required this.onSelect,
+  });
 
   final _Copy copy;
+  final Set<_Section> allowedSections;
   final ValueChanged<_Section> onSelect;
 
   @override
@@ -531,16 +543,17 @@ class _OwnerActionPanel extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilledButton.icon(
-              onPressed: () => onSelect(_Section.counter),
-              icon: Icon(_Section.counter.icon),
-              label: Text(copy('Start a counter sale')),
-            ),
+            if (allowedSections.contains(_Section.counter))
+              FilledButton.icon(
+                onPressed: () => onSelect(_Section.counter),
+                icon: Icon(_Section.counter.icon),
+                label: Text(copy('Start a counter sale')),
+              ),
             for (final section in [
               _Section.orders,
               _Section.inventory,
               _Section.cashClose,
-            ])
+            ].where(allowedSections.contains))
               OutlinedButton.icon(
                 onPressed: () => onSelect(section),
                 icon: Icon(section.icon),
@@ -557,12 +570,14 @@ class _OwnerSetup extends StatefulWidget {
   const _OwnerSetup({
     required this.staffId,
     required this.copy,
+    required this.allowedSections,
     required this.onSelect,
     super.key,
   });
 
   final String staffId;
   final _Copy copy;
+  final Set<_Section> allowedSections;
   final ValueChanged<_Section> onSelect;
 
   @override
@@ -644,9 +659,11 @@ class _OwnerSetupState extends State<_OwnerSetup> {
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
-    final done = _steps
-        .where((step) => _reviewed.contains(step.$1.name))
-        .length;
+    final steps = _steps.where(
+      (step) => widget.allowedSections.contains(step.$1),
+    );
+    if (steps.isEmpty) return const SizedBox.shrink();
+    final done = steps.where((step) => _reviewed.contains(step.$1.name)).length;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: _Panel(
@@ -654,10 +671,10 @@ class _OwnerSetupState extends State<_OwnerSetup> {
         child: ExpansionTile(
           key: const PageStorageKey('owner-shop-setup'),
           title: Text(copy('Shop setup')),
-          subtitle: Text('$done / ${_steps.length} ${copy('steps reviewed')}'),
+          subtitle: Text('$done / ${steps.length} ${copy('steps reviewed')}'),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           children: [
-            for (final (section, title, detail) in _steps) ...[
+            for (final (section, title, detail) in steps) ...[
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,

@@ -20,16 +20,23 @@ enum _OrderFilter {
 }
 
 class _Orders extends ConsumerStatefulWidget {
-  const _Orders({required this.copy, required this.onlineRefundAction});
+  const _Orders({
+    required this.copy,
+    required this.onlineRefundAction,
+    this.startPending = false,
+  });
   final Widget Function(BakeryOrder order)? onlineRefundAction;
   final _Copy copy;
+  final bool startPending;
 
   @override
   ConsumerState<_Orders> createState() => _OrdersState();
 }
 
 class _OrdersState extends ConsumerState<_Orders> {
-  _OrderFilter _filter = _OrderFilter.all;
+  late _OrderFilter _filter = widget.startPending
+      ? _OrderFilter.pending
+      : _OrderFilter.all;
   String _query = '';
   int _visible = 35;
 

@@ -28,6 +28,7 @@ import '../pos/pos_documents.dart';
 import 'catalogue_xlsx.dart';
 
 part 'dashboard.dart';
+part 'simple_owner.dart';
 part 'catalogue.dart';
 part 'stock_history.dart';
 part 'orders.dart';
@@ -93,7 +94,7 @@ class AdminScreen extends ConsumerWidget {
             ),
           ),
           data: (user) {
-            if (user?.isAdmin == true) {
+            if (user?.isStaff == true) {
               return _AdminConsole(
                 key: ValueKey(user!.id),
                 user: user,
@@ -181,6 +182,67 @@ class _AdminConsole extends ConsumerStatefulWidget {
 
 class _AdminConsoleState extends ConsumerState<_AdminConsole> {
   _Section _active = _Section.dashboard;
+  _SimpleTask? _task;
+  bool _simple = false;
+  bool _modeChanged = false;
+  Future<void> _modeWrites = Future.value();
+
+  String get _modePreference => 'bakery.staff.simple.v1.${widget.user.id}';
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreMode();
+  }
+
+  Future<void> _restoreMode() async {
+    try {
+      final saved = await SharedPreferencesAsync().getBool(_modePreference);
+      if (mounted && !_modeChanged && saved != null) {
+        setState(() => _simple = saved);
+      }
+    } catch (_) {
+      // Staff can still switch modes if the device preference cannot load.
+    }
+  }
+
+  void _switchMode(_Copy copy) {
+    final simple = !_simple;
+    final key = _modePreference;
+    setState(() {
+      _modeChanged = true;
+      _simple = simple;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          copy(simple ? 'Simple mode is on.' : 'Advanced ERP mode is on.'),
+        ),
+      ),
+    );
+    _modeWrites = _modeWrites.then((_) async {
+      try {
+        await SharedPreferencesAsync().setBool(key, simple);
+      } catch (_) {
+        // Keep the selected mode usable for the current session.
+      }
+    });
+  }
+
+  bool _canOpen(_Section section) => switch (section) {
+    _Section.dashboard => true,
+    _Section.orders => widget.user.can('orders'),
+    _Section.products || _Section.inventory => widget.user.can('inventory'),
+    _Section.counter => widget.user.can('counter'),
+    _Section.purchases => widget.user.can('purchases'),
+    _Section.accounting || _Section.cashClose => widget.user.can('accounting'),
+    _Section.reports || _Section.analytics => widget.user.can('reports'),
+    _Section.delivery || _Section.settings => widget.user.can('settings'),
+    _Section.growth =>
+      widget.growthPanel != null && widget.user.can('settings'),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -188,37 +250,58 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
     final copy = _Copy(language == 'gu', hindi: language == 'hi');
     final isDemo = ref.watch(repositoryProvider).isDemo;
     final wide = MediaQuery.sizeOf(context).width >= 1020;
-    void select(_Section section) => setState(() => _active = section);
+    final sections = _Section.values.where(_canOpen).toSet();
+    final active = sections.contains(_active) ? _active : _Section.dashboard;
+    final task = _task?.section == active ? _task : null;
+    void select(_Section section, {_SimpleTask? task}) {
+      if (!sections.contains(section)) return;
+      setState(() {
+        _active = section;
+        _task = task;
+      });
+    }
+
+    void openShop() => context.go(BakeryRoutes.home);
 
     Widget links({required bool inDrawer}) => _AdminLinks(
-      selected: _active,
+      selected: active,
       copy: copy,
       isDemo: isDemo,
       storeName: ref.watch(storeNameProvider),
-      showGrowth: widget.growthPanel != null,
+      sections: sections,
       onSelect: (section) {
         if (inDrawer) Navigator.of(context).pop();
         select(section);
       },
-      onShop: () => context.go(BakeryRoutes.home),
+      onShop: openShop,
     );
 
     return Scaffold(
-      drawer: wide ? null : Drawer(width: 250, child: links(inDrawer: true)),
+      drawer: wide || _simple
+          ? null
+          : Drawer(width: 250, child: links(inDrawer: true)),
       body: SafeArea(
         child: Row(
           children: [
-            if (wide) SizedBox(width: 238, child: links(inDrawer: false)),
+            if (wide && !_simple)
+              SizedBox(width: 238, child: links(inDrawer: false)),
             Expanded(
+              key: const ValueKey('staff-console-content'),
               child: Column(
                 children: [
                   _AdminTopBar(
                     wide: wide,
                     copy: copy,
+                    simple: _simple,
+                    onSwitchMode: () => _switchMode(copy),
+                    onSimpleHome: _simple && active != _Section.dashboard
+                        ? () => select(_Section.dashboard)
+                        : null,
                     name: widget.user.name.isEmpty
                         ? widget.user.email
                         : widget.user.name,
-                    section: _active,
+                    section: active,
+                    task: task,
                     language: language,
                     onLocale: (code) => ref
                         .read(customerLocaleProvider.notifier)
@@ -228,7 +311,7 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                   ),
                   Expanded(
                     child: SingleChildScrollView(
-                      key: PageStorageKey(_active),
+                      key: PageStorageKey(task ?? active),
                       padding: EdgeInsets.fromLTRB(
                         wide ? 34 : 16,
                         24,
@@ -242,20 +325,36 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              switch (_active) {
-                                _Section.dashboard => _Dashboard(
-                                  copy: copy,
-                                  onSelect: select,
-                                  onlineRefundAction: widget.onlineRefundAction,
-                                ),
+                              if (_simple && task != null)
+                                _SimpleTaskHelp(task, copy),
+                              switch (active) {
+                                _Section.dashboard =>
+                                  _simple ||
+                                          !sections.contains(_Section.reports)
+                                      ? _SimpleOwnerHome(
+                                          copy: copy,
+                                          allowedSections: sections,
+                                          onTask: (task) =>
+                                              select(task.section, task: task),
+                                          onShop: openShop,
+                                        )
+                                      : _Dashboard(
+                                          copy: copy,
+                                          allowedSections: sections,
+                                          onSelect: select,
+                                          onlineRefundAction:
+                                              widget.onlineRefundAction,
+                                        ),
                                 _Section.orders => _Orders(
                                   copy: copy,
                                   onlineRefundAction: widget.onlineRefundAction,
+                                  startPending: task == _SimpleTask.orders,
                                 ),
                                 _Section.products => _Catalogue(copy: copy),
                                 _Section.inventory => _Catalogue(
                                   copy: copy,
                                   inventory: true,
+                                  startWithLowStock: task == _SimpleTask.alerts,
                                 ),
                                 _Section.delivery => _DeliveryOperations(
                                   copy: copy,
@@ -264,7 +363,11 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    _Counter(copy: copy),
+                                    _Counter(
+                                      copy: copy,
+                                      autofocusBarcode:
+                                          task == _SimpleTask.scan,
+                                    ),
                                     const SizedBox(height: 12),
                                     _AdvancedPosPanel(copy: copy),
                                   ],
@@ -277,11 +380,26 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    _OwnerHelp.accounting(copy),
-                                    _ShopAccounting(copy: copy),
+                                    if (task == null)
+                                      _OwnerHelp.accounting(copy),
+                                    _ShopAccounting(
+                                      copy: copy,
+                                      focus: switch (task) {
+                                        _SimpleTask.credit =>
+                                          _AccountingFocus.credit,
+                                        _SimpleTask.suppliers =>
+                                          _AccountingFocus.suppliers,
+                                        _SimpleTask.expenses =>
+                                          _AccountingFocus.expenses,
+                                        _ => null,
+                                      },
+                                    ),
                                   ],
                                 ),
-                                _Section.reports => _Reports(copy: copy),
+                                _Section.reports => _Reports(
+                                  copy: copy,
+                                  startToday: task == _SimpleTask.sales,
+                                ),
                                 _Section.analytics => AnalyticsPanel(
                                   gujarati: copy.gujarati,
                                   languageCode: language,
@@ -322,14 +440,15 @@ class _AdminLinks extends StatelessWidget {
     required this.onShop,
     required this.isDemo,
     required this.storeName,
-    required this.showGrowth,
+    required this.sections,
   });
 
   final _Section selected;
   final _Copy copy;
   final ValueChanged<_Section> onSelect;
   final VoidCallback onShop;
-  final bool isDemo, showGrowth;
+  final bool isDemo;
+  final Set<_Section> sections;
   final String storeName;
 
   @override
@@ -373,9 +492,7 @@ class _AdminLinks extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 24),
-              for (final section in _Section.values.where(
-                (section) => showGrowth || section != _Section.growth,
-              ))
+              for (final section in sections)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: ListTile(
@@ -417,6 +534,10 @@ class _AdminTopBar extends StatelessWidget {
     required this.copy,
     required this.name,
     required this.section,
+    required this.task,
+    required this.simple,
+    required this.onSwitchMode,
+    required this.onSimpleHome,
     required this.language,
     required this.onLocale,
     required this.onSignOut,
@@ -426,6 +547,10 @@ class _AdminTopBar extends StatelessWidget {
   final _Copy copy;
   final String name;
   final _Section section;
+  final _SimpleTask? task;
+  final bool simple;
+  final VoidCallback onSwitchMode;
+  final VoidCallback? onSimpleHome;
   final String language;
   final ValueChanged<String> onLocale;
   final VoidCallback onSignOut;
@@ -442,7 +567,13 @@ class _AdminTopBar extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: wide ? 28 : 12, vertical: 9),
         child: Row(
           children: [
-            if (!wide)
+            if (onSimpleHome case final onHome?)
+              IconButton(
+                tooltip: copy('Back to daily tasks'),
+                icon: const Icon(Icons.arrow_back),
+                onPressed: onHome,
+              )
+            else if (!wide && !simple)
               Builder(
                 builder: (context) => IconButton(
                   tooltip: copy('Open menu'),
@@ -452,10 +583,30 @@ class _AdminTopBar extends StatelessWidget {
               ),
             Expanded(
               child: Text(
-                copy(wide ? 'Store management' : section.label),
+                copy(
+                  simple
+                      ? task?.label ??
+                            (section == _Section.dashboard
+                                ? 'Simple mode'
+                                : section.label)
+                      : wide
+                      ? 'Store management'
+                      : section.label,
+                ),
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
+            ),
+            IconButton(
+              tooltip: copy(
+                simple
+                    ? 'Switch to Advanced ERP mode'
+                    : 'Switch to Simple mode',
+              ),
+              icon: Icon(
+                simple ? Icons.dashboard_outlined : Icons.touch_app_outlined,
+              ),
+              onPressed: onSwitchMode,
             ),
             PopupMenuButton<String>(
               initialValue: language,
@@ -472,7 +623,7 @@ class _AdminTopBar extends StatelessWidget {
                     : Text(languages[language] ?? languages['en']!),
               ),
             ),
-            if (wide)
+            if (wide && !simple)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: ConstrainedBox(
@@ -574,12 +725,26 @@ class _Retry extends StatelessWidget {
   final VoidCallback retry;
   final _Copy copy;
 
+  String get message {
+    final cause = error;
+    final code = cause is PostgrestException ? cause.code : null;
+    return copy(switch (code) {
+      '42501' => 'Your staff account does not have permission for this action.',
+      'PGRST301' || 'PGRST303' => 'Sign in again and reopen this page.',
+      'PT409' =>
+        'Refresh this page and review the current details before trying again.',
+      'PGRST202' ||
+      '42883' => 'This tool needs a database update. Ask the owner for help.',
+      _ => cause.toString(),
+    });
+  }
+
   @override
   Widget build(BuildContext context) => _Panel(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(liveRegion: true, child: Text(error.toString())),
+        Semantics(liveRegion: true, child: Text(message)),
         const SizedBox(height: 8),
         TextButton(onPressed: retry, child: Text(copy('Try again'))),
       ],
@@ -639,7 +804,7 @@ Future<T?> _showAdminDialog<T>({
   context: context,
   builder: (context) => Consumer(
     builder: (context, ref, _) {
-      if (ref.watch(userProvider).valueOrNull?.isAdmin == true) {
+      if (ref.watch(userProvider).valueOrNull?.isStaff == true) {
         return builder(context);
       }
       final language = ref.watch(customerLocaleProvider).languageCode;
@@ -649,7 +814,7 @@ Future<T?> _showAdminDialog<T>({
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(copy('Close')),
           ),
         ],
       );

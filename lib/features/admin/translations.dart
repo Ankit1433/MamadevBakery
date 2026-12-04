@@ -7,7 +7,7 @@ class _Copy {
   final bool hindi;
 
   String call(String english) {
-    final extra = _additionalStaffCopy[english];
+    final extra = _additionalStaffCopy[english] ?? _simpleStaffCopy[english];
     if (hindi) return _hindi[english] ?? extra?.$2 ?? english;
     if (gujarati) return _gujarati[english] ?? extra?.$1 ?? english;
     return english;
