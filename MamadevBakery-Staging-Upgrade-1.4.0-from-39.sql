@@ -1,5 +1,5 @@
 -- Mamadev Bakery 1.4.0 upgrade from 39 migrations.
--- Source revision 9dc8229c2915ae11d188089c71538247cdb301a2. Baseline revision 4963db142bf6f93105677b1f274ae83c2a33491f.
+-- Source revision 61fce19553470431b901178c87f3213a442f582f. Baseline revision 4963db142bf6f93105677b1f274ae83c2a33491f.
 -- Review the target and verify a restorable backup before applying.
 -- The upgrade preserves existing data and skips sample seed.
 
@@ -919,7 +919,7 @@ do $$
 declare
   endpoint record;
   definition text;
-  guard text;
+  scoped text;
 begin
   for endpoint in select * from (values
     ('public.get_counter_invoice(uuid)', 'counter', 'p_order'),
@@ -934,19 +934,19 @@ begin
   ) scope(signature, capability, parameters)
   loop
     definition := pg_get_functiondef(endpoint.signature::regprocedure);
-    guard := format('perform bakery_private.require_staff(%L);', endpoint.capability);
-    if strpos(definition, guard) > 0 then
-      execute replace(definition, guard, guard || E'\n  '
-        || format('perform bakery_private.require_cashier_order_scope(%s);', endpoint.parameters));
-    else
-      if strpos(definition, E'\nbegin\n') = 0 then
-        raise exception 'Expected cashier scope insertion point was not found in %', endpoint.signature;
-      end if;
-      -- These functions assign the result of require_staff() in DECLARE.
-      execute replace(definition, E'\nbegin\n',
-        E'\nbegin\n  ' || format('perform bakery_private.require_cashier_order_scope(%s);', endpoint.parameters)
-          || E'\n');
+    if strpos(definition, format('bakery_private.require_staff(%L)', endpoint.capability)) = 0 then
+      raise exception 'Expected staff capability is missing from %', endpoint.signature;
     end if;
+    -- Insert once at the start of the executable body, before any retry can
+    -- return a receipt. Existing definitions may have CRLF, indentation, or
+    -- uppercase BEGIN after being installed through a SQL editor.
+    scoped := regexp_replace(definition, E'^([ \t]*begin)\\M',
+      E'\\1\n  ' || format('perform bakery_private.require_cashier_order_scope(%s);', endpoint.parameters),
+      'in');
+    if scoped = definition then
+      raise exception 'Expected cashier scope insertion point was not found in %', endpoint.signature;
+    end if;
+    execute scoped;
   end loop;
 end
 $$;
@@ -977,7 +977,7 @@ do $$
 declare
   endpoint record;
   definition text;
-  guard text;
+  scoped text;
 begin
   for endpoint in select * from (values
     ('public.get_counter_invoice(uuid)', 'counter', 'p_order'),
@@ -992,19 +992,19 @@ begin
   ) scope(signature, capability, parameters)
   loop
     definition := pg_get_functiondef(endpoint.signature::regprocedure);
-    guard := format('perform bakery_private.require_staff(%L);', endpoint.capability);
-    if strpos(definition, guard) > 0 then
-      execute replace(definition, guard, guard || E'\n  '
-        || format('perform bakery_private.require_cashier_order_scope(%s);', endpoint.parameters));
-    else
-      if strpos(definition, E'\nbegin\n') = 0 then
-        raise exception 'Expected cashier scope insertion point was not found in %', endpoint.signature;
-      end if;
-      -- These functions assign the result of require_staff() in DECLARE.
-      execute replace(definition, E'\nbegin\n',
-        E'\nbegin\n  ' || format('perform bakery_private.require_cashier_order_scope(%s);', endpoint.parameters)
-          || E'\n');
+    if strpos(definition, format('bakery_private.require_staff(%L)', endpoint.capability)) = 0 then
+      raise exception 'Expected staff capability is missing from %', endpoint.signature;
     end if;
+    -- Insert once at the start of the executable body, before any retry can
+    -- return a receipt. Existing definitions may have CRLF, indentation, or
+    -- uppercase BEGIN after being installed through a SQL editor.
+    scoped := regexp_replace(definition, E'^([ \t]*begin)\\M',
+      E'\\1\n  ' || format('perform bakery_private.require_cashier_order_scope(%s);', endpoint.parameters),
+      'in');
+    if scoped = definition then
+      raise exception 'Expected cashier scope insertion point was not found in %', endpoint.signature;
+    end if;
+    execute scoped;
   end loop;
 end
 $$;

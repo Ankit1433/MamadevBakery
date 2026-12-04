@@ -9,3 +9,5 @@ The connected Web archive uses Flutter 3.41.6. The Android builds use Flutter 3.
 The incremental SQL targets the 39-migration v1.3.0 baseline. It preserves existing data and skips seed. The upgrade was exercised on a populated disposable database. Hosted deployment and physical acceptance require their separate approval and checks.
 
 [Staging runbook](https://github.com/Ankit1433/MamadevBakery/blob/work/docs/STAGING_RUNBOOK.md)
+
+The corrected 39-to-49 SQL artifact at this branch head accepts equivalent formatting of existing PL/pgSQL function bodies when installing cashier scope checks. Its source revision is `61fce19`. Use the corrected download for a project still on the 39-migration baseline.
