@@ -3,7 +3,7 @@
 import os
 from uuid import uuid4
 
-from staging_acceptance import AcceptanceError, ApiError, FIXTURE_PREFIX, check, one, uuid_value
+from staging_acceptance import AcceptanceError, ApiError, FIXTURE_PREFIX, check, denied, one, uuid_value
 
 
 class FixtureUnavailable(AcceptanceError):
@@ -105,6 +105,12 @@ def ledger(api, token, order_id):
     }, token)
 
 
+def loyalty_balance(api, token):
+    points = api.rpc('growth_customer_data', {}, token)['loyalty_points']
+    check(type(points) is int and points >= 0, 'The customer loyalty balance was invalid.')
+    return points
+
+
 def loyalty_checkout(api, sessions, flags):
     fixture(flags.get('loyalty') is True and flags.get('loyalty_redemption') is True,
             'Loyalty and redemption must already be enabled.')
@@ -114,6 +120,9 @@ def loyalty_checkout(api, sessions, flags):
     product_id = fixture_id('TEST_GROWTH_PRODUCT_ID')
     product = catalogue_product(api, token, product_id)
     fixture(product['stock'] >= 2, 'The synthetic product needs at least two stock units.')
+    balance = loyalty_balance(api, token)
+    peer_balance = loyalty_balance(api, peer)
+    fixture(balance >= 1, 'Use a dedicated account with a redeemable point.')
     marker = f'qa-accept-growth-{uuid4().hex}'
     request = {
         'request_id': marker, 'fulfillment': 'pickup', 'payment': 'cash',
@@ -136,20 +145,20 @@ def loyalty_checkout(api, sessions, flags):
         stored = one(order_rows(api, token, id=f'eq.{order_id}'), 'loyalty order')
         check(stored['total'] == product['price'] - 100 and stored['paid'] is False,
               'The stored amount did not match the loyalty quote.')
-        check(ledger(api, token, order_id) == [{'kind': 'redeem', 'points': -1}]
-              and ledger(api, peer, order_id) == [],
-              'The order did not post exactly one private loyalty debit.')
+        check(loyalty_balance(api, token) == balance - 1 and loyalty_balance(api, peer) == peer_balance,
+              'The checkout and retry did not deduct exactly one point from the ordering account.')
+        denied(lambda: ledger(api, token, order_id))
+        denied(lambda: ledger(api, peer, order_id))
         check(catalogue_product(api, token, product_id)['stock'] == product['stock'] - 1,
               'Loyalty checkout did not allocate a synthetic stock unit.')
     finally:
         for order in order_rows(api, token, request_id=f'eq.{marker}'):
             cancel_fixture(api, owner, token, order)
-            check(sorted((row['kind'], row['points']) for row in ledger(api, token, order['id']))
-                  == [('redeem', -1), ('redemption_reversal', 1)],
-                  'Cancellation did not post one ledger reversal.')
+        check(loyalty_balance(api, token) == balance and loyalty_balance(api, peer) == peer_balance,
+              'Cancellation did not restore the ordering account balance.')
         check(catalogue_product(api, token, product_id)['stock'] == product['stock'],
               'Cleanup did not restore the synthetic loyalty stock.')
-    return 'Verified one loyalty debit, retry identity, ledger isolation, and stock and point restoration.'
+    return 'Verified one point debit, retry identity, direct ledger denial and stock and balance restoration.'
 
 
 def my_groups(api, token):
