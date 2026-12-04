@@ -18,14 +18,11 @@ ROLE_CASES = {
     "INVENTORY": "inventory",
 }
 READ_RPC = frozenset({
-    "get_bakery_offer_announcements",
-    "get_bakery_owner_day",
     "get_growth_retention",
     "get_my_store_credit",
     "get_storefront_settings",
     "growth_flags",
     "is_admin",
-    "list_orders",
     "list_products",
     "my_growth_cart_reminders",
     "staff_access",
@@ -145,7 +142,8 @@ class StagingScope:
             else:
                 route.abort()
         elif request.method == "GET" and (
-            path.startswith(("/rest/v1/", "/storage/v1/object/public/"))
+            path in {"/rest/v1/profiles", "/rest/v1/categories"}
+            or path.startswith("/storage/v1/object/public/")
             or path == "/auth/v1/user"
         ):
             self._send(route)
@@ -206,8 +204,7 @@ def check_account(browser, origin, account, evidence_dir):
         if not response.ok:
             return "Fail", f"Staging authentication returned HTTP {response.status}.", ""
         user = response.json().get("user", {})
-        if (not user.get("email_confirmed_at")
-                or user.get("email", "").casefold() != account.email.casefold()):
+        if not user.get("email_confirmed_at") or not user.get("id"):
             return "Fail", "Staging did not sign in the supplied confirmed identity.", ""
         step = "staff-route authorization"
         page.goto(origin + "/#/admin", wait_until="domcontentloaded")

@@ -59,11 +59,12 @@ void main() {
         find.text('Estimated operating profit · Unavailable'),
         findsOneWidget,
       );
-      final picker = _PdfSaveFixture();
-      FilePicker.platform = picker;
+      late _PdfSaveFixture picker;
       final exportAction = find.text('Export daily PDF');
       await tester.ensureVisible(exportAction);
       await tester.runAsync(() async {
+        picker = _PdfSaveFixture();
+        FilePicker.platform = picker;
         await tester.tap(exportAction);
         await picker.finished.future.timeout(const Duration(seconds: 8));
       });
