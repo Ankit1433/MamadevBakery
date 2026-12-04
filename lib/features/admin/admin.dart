@@ -856,8 +856,9 @@ Future<bool> _perform(
           context,
           listen: false,
         ).read(connectedClientProvider);
-        if (await offerStaffApprovalRequest(context, client, error))
+        if (await offerStaffApprovalRequest(context, client, error)) {
           return false;
+        }
         if (!context.mounted) return false;
       }
       ScaffoldMessenger.of(
