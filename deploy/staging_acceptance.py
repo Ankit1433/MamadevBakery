@@ -85,13 +85,13 @@ class Api:
         self.key = key
         self.opener = build_opener(NoRedirect())
 
-    def request(self, path, *, body=None, token=None, description):
+    def request(self, path, *, body=None, token=None, method=None, description):
         headers = {'apikey': self.key, 'Content-Type': 'application/json'}
         if token:
             headers['Authorization'] = f'Bearer {token}'
         payload = None if body is None else json.dumps(body).encode()
         try:
-            with self.opener.open(Request(self.url + path, payload, headers), timeout=20) as response:
+            with self.opener.open(Request(self.url + path, payload, headers, method=method), timeout=20) as response:
                 data = response.read()
         except HTTPError as error:
             try:
@@ -105,6 +105,9 @@ class Api:
                 code = 'API_ERROR'
             raise ApiError(description, error.code, code) from None
         except (URLError, TimeoutError, OSError) as error:
+            proxy = re.search(r'Tunnel connection failed: (\d{3})\b', str(getattr(error, 'reason', '')))
+            if proxy:
+                raise AcceptanceError(f'{description} was blocked by the network proxy (HTTP {proxy[1]}).') from None
             raise AcceptanceError(f'{description} could not reach the API ({type(error).__name__}).') from None
         try:
             return json.loads(data) if data else None

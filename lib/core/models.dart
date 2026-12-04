@@ -26,9 +26,22 @@ enum PaymentMethod {
 }
 
 class BakeryUser {
-  const BakeryUser(this.id, this.email, {this.isAdmin = false, this.name = ''});
+  const BakeryUser(
+    this.id,
+    this.email, {
+    this.isAdmin = false,
+    this.name = '',
+    this.staffRole,
+    this.staffCapabilities = const {},
+  });
   final String id, email, name;
   final bool isAdmin;
+  final String? staffRole;
+  final Set<String> staffCapabilities;
+
+  bool get isStaff => isAdmin || staffRole != null;
+  bool can(String capability) =>
+      staffRole == null ? isAdmin : staffCapabilities.contains(capability);
 }
 
 class Category {

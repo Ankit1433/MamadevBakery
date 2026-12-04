@@ -32,13 +32,16 @@ final ordersProvider = StreamProvider<List<BakeryOrder>>((ref) {
 });
 final adminOrdersProvider = StreamProvider<List<BakeryOrder>>((ref) {
   final user = ref.watch(userProvider).valueOrNull;
-  return user?.isAdmin == true
+  return user?.can('orders') == true
       ? ref.watch(repositoryProvider).watchOrders(all: true)
       : Stream.value([]);
 });
-final adminProductsProvider = FutureProvider<List<Product>>(
-  (ref) => ref.watch(repositoryProvider).products(includeInactive: true),
-);
+final adminProductsProvider = FutureProvider<List<Product>>((ref) {
+  final user = ref.watch(userProvider).valueOrNull;
+  return ref
+      .watch(repositoryProvider)
+      .products(includeInactive: user?.can('inventory') == true);
+});
 final adminZonesProvider = FutureProvider<List<DeliveryZone>>(
   (ref) => ref.watch(repositoryProvider).zones(includeInactive: true),
 );

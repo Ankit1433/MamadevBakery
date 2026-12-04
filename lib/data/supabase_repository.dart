@@ -41,19 +41,52 @@ class SupabaseBakeryRepository implements BakeryRepository {
   Future<BakeryUser?> _session(User? auth) async {
     if (auth == null) return _user = null;
     final basic = _basicUser(auth);
-    final results = await Future.wait<dynamic>([
-      _client.rpc('is_admin'),
+    final (access, profile) = await (
+      _staffAccess(),
       _client.from('profiles').select('name').eq('id', auth.id).maybeSingle(),
-    ]);
-    final profile = results[1] as Map?;
+    ).wait;
     final user = BakeryUser(
       basic.id,
       basic.email,
-      isAdmin: results[0] == true,
+      isAdmin: access.admin,
+      staffRole: access.role,
+      staffCapabilities: access.capabilities,
       name: profile?['name'] as String? ?? basic.name,
     );
     if (_client.auth.currentUser?.id != auth.id) return currentUser;
     return _user = user;
+  }
+
+  Future<({bool admin, String? role, Set<String> capabilities})>
+  _staffAccess() async {
+    try {
+      final response = await _client.rpc('staff_access');
+      final role = response is Map ? response['role'] : null;
+      if (role is! String ||
+          !const {
+            'owner',
+            'administrator',
+            'cashier',
+            'inventory',
+          }.contains(role)) {
+        return (admin: false, role: null, capabilities: const {});
+      }
+      final values = (response as Map)['capabilities'];
+      return (
+        admin: role == 'owner' || role == 'administrator',
+        role: role,
+        capabilities: Set.unmodifiable(
+          values is List ? values.whereType<String>() : const <String>[],
+        ),
+      );
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202' && error.code != '42883') rethrow;
+      return (
+        admin: await _client.rpc('is_admin') == true,
+        role: null,
+        capabilities: const {},
+      );
+    }
   }
 
   @override
@@ -62,12 +95,25 @@ class SupabaseBakeryRepository implements BakeryRepository {
   );
 
   @override
-  Future<void> signIn(String email, String password) => _authenticate(
-    () => _client.auth.signInWithPassword(
-      email: email.trim(),
-      password: password,
-    ),
-  );
+  Future<void> signIn(String email, String password) async {
+    await _authenticate(
+      () => _client.auth.signInWithPassword(
+        email: email.trim(),
+        password: password,
+      ),
+    );
+    unawaited(_recordStaffLogin());
+  }
+
+  Future<void> _recordStaffLogin() async {
+    try {
+      await _client
+          .rpc('record_staff_login')
+          .timeout(const Duration(seconds: 5));
+    } on Exception {
+      // Legacy schemas and interrupted connections leave authentication usable.
+    }
+  }
 
   @override
   Future<void> signUp(String email, String password, String name) =>

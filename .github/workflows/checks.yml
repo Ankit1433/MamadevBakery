@@ -75,15 +75,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify both incremental SQL release paths
+      - name: Verify the incremental SQL release
         run: |
           set -euo pipefail
           version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+.*$/\1/p' pubspec.yaml)
           mkdir "$RUNNER_TEMP/bakery-upgrades"
-          deploy/build_incremental_sql.sh 7018197e79bcd96974d2ca50868128a03fcb71f7 HEAD \
-            > "$RUNNER_TEMP/bakery-upgrades/MamadevBakery-Staging-Upgrade-$version-from-21.sql"
-          deploy/build_incremental_sql.sh 802e3fdbafca4ab12d006fbf716336ef5b548e9a HEAD \
-            > "$RUNNER_TEMP/bakery-upgrades/MamadevBakery-Staging-Upgrade-$version-from-30.sql"
+          deploy/build_incremental_sql.sh 4963db142bf6f93105677b1f274ae83c2a33491f HEAD \
+            > "$RUNNER_TEMP/bakery-upgrades/MamadevBakery-Staging-Upgrade-$version-from-39.sql"
           scripts/qa/db-docker.sh --verify-api --verify-restore \
             --verify-upgrade-sql "$RUNNER_TEMP/bakery-upgrades"
       - run: scripts/qa/staging_rollout_test.sh

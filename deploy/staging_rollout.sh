@@ -23,15 +23,15 @@ if [[ ! "${SUPABASE_PUBLISHABLE_KEY:-}" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]]; t
 fi
 
 revision=$(git -C "$repo" rev-parse HEAD)
-git -C "$repo" merge-base --is-ancestor 802e3fd "$revision" ||
-  die 'Use a reviewed checkout descended from the v1.2.0 release commit.'
-changed=$(git -C "$repo" diff --name-only --no-renames --diff-filter=a 802e3fd "$revision" -- supabase/migrations)
+git -C "$repo" merge-base --is-ancestor 4963db142bf6f93105677b1f274ae83c2a33491f "$revision" ||
+  die 'Use a reviewed checkout descended from the v1.3.0 release commit.'
+changed=$(git -C "$repo" diff --name-only --no-renames --diff-filter=a 4963db142bf6f93105677b1f274ae83c2a33491f "$revision" -- supabase/migrations)
 [[ -z "$changed" ]] || die 'Published baseline migration files must remain intact.'
-additions=$(git -C "$repo" diff --name-only --no-renames --diff-filter=A 802e3fd "$revision" -- supabase/migrations)
+additions=$(git -C "$repo" diff --name-only --no-renames --diff-filter=A 4963db142bf6f93105677b1f274ae83c2a33491f "$revision" -- supabase/migrations)
 while IFS= read -r migration; do
   [[ -n "$migration" ]] || continue
   filename=${migration##*/}
-  [[ "$filename" =~ ^[0-9]{14}_.+\.sql$ && "${filename%%_*}" > 20261201001900 ]] ||
+  [[ "$filename" =~ ^[0-9]{14}_.+\.sql$ && "${filename%%_*}" > 20261201002500 ]] ||
     die 'New migrations must sort after the last published baseline version.'
 done <<< "$additions"
 

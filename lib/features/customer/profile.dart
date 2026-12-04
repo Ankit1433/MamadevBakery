@@ -565,7 +565,7 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
                       onPressed: () => _returnToCheckout(context),
                       child: Text(cx(context, 'Return to checkout')),
                     ),
-                  if (user.isAdmin)
+                  if (user.isStaff)
                     FilledButton.icon(
                       onPressed: () => context.go(BakeryRoutes.admin),
                       icon: const Icon(Icons.dashboard_outlined),
@@ -677,7 +677,7 @@ class _AccountDetailsState extends ConsumerState<_AccountDetails> {
           ),
         ),
         const OrderNotificationsPanel(),
-        if (!user.isAdmin && ref.watch(connectedClientProvider) != null)
+        if (!user.isStaff && ref.watch(connectedClientProvider) != null)
           CustomerPrivacyPanel(key: ValueKey(user.id), account: user),
       ],
     );
