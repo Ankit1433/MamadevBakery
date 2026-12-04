@@ -10,6 +10,10 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import Error as BrowserError, sync_playwright
 
 STAGING = "https://xioavpiakcvwxumpwvoe.supabase.co"
+FETCH_TIMEOUT_MS = 15000
+AUTH_TIMEOUT_MS = 18000
+UI_TIMEOUT_MS = 12000
+PROFILE_TIMEOUT_MS = 18000
 ROLE_CASES = {
     "CUSTOMER_1": None,
     "CUSTOMER_2": None,
@@ -88,27 +92,42 @@ class StagingScope:
         self.local = local
         self.account = account
         self.catalogue_requested = False
+        self.auth_submitted = False
+        self.auth_matches = False
+        self.auth_status = None
+        self.auth_confirmed = False
         self.role_checked = False
         self.role = None
+
+    def _observe(self, url, status, payload):
+        if is_password_request(url):
+            self.auth_status = status
+            user = payload.get("user") if isinstance(payload, dict) else None
+            self.auth_confirmed = bool(
+                isinstance(user, dict) and user.get("id") and user.get("email_confirmed_at")
+            )
+        elif 200 <= status < 300:
+            self.role_checked = True
+            role = payload.get("role") if isinstance(payload, dict) else None
+            self.role = role if role in ROLE_CASES.values() else None
 
     def _send(self, route):
         # Do not give Chromium a redirect target carrying a password or token.
         try:
-            response = route.fetch(max_redirects=0, timeout=15000)
+            response = route.fetch(max_redirects=0, timeout=FETCH_TIMEOUT_MS)
         except BrowserError:
             route.abort()
             return
         if 300 <= response.status < 400:
             route.abort()
             return
-        if urlsplit(route.request.url).path == "/rest/v1/rpc/staff_access":
+        url = route.request.url
+        if is_password_request(url) or urlsplit(url).path == "/rest/v1/rpc/staff_access":
             try:
-                access = response.json() if response.ok else None
+                payload = response.json() if response.ok else None
             except (ValueError, BrowserError):
-                access = None
-            self.role_checked = response.ok
-            role = access.get("role") if isinstance(access, dict) else None
-            self.role = role if role in ROLE_CASES.values() else None
+                payload = None
+            self._observe(url, response.status, payload)
         route.fulfill(response=response)
 
     def route(self, route):
@@ -125,12 +144,16 @@ class StagingScope:
         if request.method == "OPTIONS":
             route.continue_()
         elif request.method == "POST" and is_password_request(request.url):
+            self.auth_submitted = True
             try:
                 payload = request.post_data_json
             except (ValueError, BrowserError):
                 payload = None
-            if (isinstance(payload, dict) and payload.get("email") == self.account.email
-                    and payload.get("password") == self.account.password):
+            self.auth_matches = (
+                isinstance(payload, dict) and payload.get("email") == self.account.email
+                and payload.get("password") == self.account.password
+            )
+            if self.auth_matches:
                 self._send(route)
             else:
                 route.abort()
@@ -160,7 +183,13 @@ def enable_semantics(page):
 
 def enter(page, field, value):
     page.get_by_role("textbox", name=field, exact=True).click()
-    page.keyboard.insert_text(value)
+    # Flutter exposes a semantics proxy and moves focus to its real editor.
+    # Fill the focused editor so the obscured password reaches the Dart field.
+    selector = (
+        'input:focus[type="password"]' if field == "Password"
+        else 'input:focus:is([type="text"], [type="email"])'
+    )
+    page.locator(selector).fill(value)
 
 
 def safe_evidence(page, label, evidence_dir, name):
@@ -178,14 +207,16 @@ def safe_evidence(page, label, evidence_dir, name):
 def check_account(browser, origin, account, evidence_dir):
     scope = StagingScope(origin, account)
     context = browser.new_context(
-        viewport={"width": 1440, "height": 900},
+        viewport={"width": 1440, "height": 1100},
         service_workers="block",
         accept_downloads=False,
     )
     context.route("**/*", scope.route)
-    context.route_web_socket("**/*", lambda socket: socket.close())
+    # An unconnected route mocks the socket locally. Closing it synchronously
+    # from this callback can deadlock while Playwright is setting up the route.
+    context.route_web_socket("**/*", lambda _socket: None)
     page = context.new_page()
-    page.set_default_timeout(12000)
+    page.set_default_timeout(UI_TIMEOUT_MS)
     step = "reviewed Web sign-in screen"
     try:
         page.goto(origin + "/#/profile", wait_until="domcontentloaded")
@@ -198,27 +229,36 @@ def check_account(browser, origin, account, evidence_dir):
         enter(page, "Email", account.email)
         enter(page, "Password", account.password)
         step = "staging authentication"
-        with page.expect_response(lambda entry: is_password_request(entry.url) and entry.request.method == "POST") as pending:
+        with page.expect_response(
+            lambda entry: is_password_request(entry.url) and entry.request.method == "POST",
+            timeout=AUTH_TIMEOUT_MS,
+        ):
             sign_in.click()
-        response = pending.value
-        if not response.ok:
-            return "Fail", f"Staging authentication returned HTTP {response.status}.", ""
-        user = response.json().get("user", {})
-        if not user.get("email_confirmed_at") or not user.get("id"):
+        if scope.auth_status is None:
+            return "Blocked", "The approved authentication response was unavailable.", ""
+        if not 200 <= scope.auth_status < 300:
+            return "Fail", f"Staging authentication returned HTTP {scope.auth_status}.", ""
+        if not scope.auth_confirmed:
             return "Fail", "Staging did not sign in the supplied confirmed identity.", ""
+
+        # The Auth response arrives before Flutter hydrates the role and profile.
+        step = "authenticated Flutter profile"
+        page.get_by_role("button", name="Sign out", exact=True).wait_for(timeout=PROFILE_TIMEOUT_MS)
+        if not scope.role_checked:
+            return "Blocked", "Signed in through Flutter. Hosted granular role RPC is unavailable.", ""
+        if scope.role != account.role:
+            return "Fail", "Signed in through Flutter. Hosted staff role did not match.", ""
+
         step = "staff-route authorization"
-        page.goto(origin + "/#/admin", wait_until="domcontentloaded")
+        page.evaluate("() => { window.location.hash = '/admin'; }")
+        page.wait_for_url(origin + "/#/admin")
         enable_semantics(page)
         denied = page.get_by_text("This account does not have staff access.", exact=True)
         if account.role is None:
             denied.wait_for()
             shot = safe_evidence(page, denied, evidence_dir, f"{account.alias.lower()}-denied")
             return "Pass", "Signed in through Flutter. The staff route denied this customer.", shot
-        if not scope.role_checked:
-            return "Blocked", "Signed in through Flutter. Hosted granular role RPC is unavailable.", ""
-        if scope.role != account.role:
-            return "Fail", "Signed in through Flutter. Hosted staff role did not match.", ""
-
+        step = "staff menu"
         allowed_sections = {
             "owner": ("Orders", "Counter billing", "Inventory", "Store settings"),
             "cashier": ("Orders", "Counter billing"),
@@ -237,8 +277,16 @@ def check_account(browser, origin, account, evidence_dir):
         return "Pass", "Signed in through Flutter. The server role and visible staff sections matched.", ""
     except (BrowserError, ValueError, KeyError, TypeError, AttributeError):
         # Browser diagnostics may include input values and rendered data.
+        if step == "staging authentication":
+            if not scope.auth_submitted:
+                return "Fail", "The Flutter sign-in form did not submit a password request.", ""
+            if not scope.auth_matches:
+                return "Fail", "The form submitted different values and the harness withheld the request.", ""
+            if scope.auth_status is None:
+                return "Blocked", "The approved authentication request did not complete in time.", ""
         return "Fail", f"Browser could not complete {step}.", ""
     finally:
+        context.unroute_all(behavior="ignoreErrors")
         context.close()
 
 
