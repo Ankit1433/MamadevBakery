@@ -106,3 +106,7 @@ Local verification passed for 55 Flutter tests and ten mocked Edge Function test
 ## 1.4.0 Business Edition
 
 Six specialist agents used isolated Git worktrees. The lead coordinated contracts, staged schema and release engineering. Work includes a permission-aware Simple mode, mixed counter money flows, guarded staff access and approvals, business reporting and reminder drafts, product intelligence, and separate hosted and local evidence. [Staff quick guide](STAFF_QUICK_GUIDE.md) · [Staff permission matrix](PERMISSIONS.md)
+
+## 1.4.0 hosted staging acceptance
+
+The operator reported 49 hosted migrations and granted three dedicated QA staff roles. Hosted sign-in, permissions, pickup, COD, staff fulfillment, cash counter billing, server pricing, concurrent checkout, barcode onboarding, stock-count review and partial receiving passed. Synthetic inventory was reduced to zero and completed fixture records were retained for reconciliation. A fresh local PostgreSQL run passed upgrade, API, concurrency and restore checks. Feature-gated transactions, deeper browser workflows, physical-device checks, providers and public HTTPS remain open. [Hosted acceptance report](HOSTED_ACCEPTANCE.md)
