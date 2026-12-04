@@ -186,14 +186,44 @@ class _CounterState extends ConsumerState<_Counter> {
     setState(() => _query = '');
     _searchFocus.requestFocus();
     final copy = widget.copy;
+    final canRegister =
+        product == null &&
+        ref.read(userProvider).valueOrNull?.can('inventory') == true &&
+        RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$').hasMatch(barcode);
     final message = product == null
         ? copy('Barcode does not match a product.')
         : canAdd
         ? '${copy('Added to bill')} · ${product.name}'
         : copy('No additional stock is available for this item.');
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: canRegister
+            ? SnackBarAction(
+                label: copy('Add product'),
+                onPressed: () => _registerUnknownBarcode(barcode),
+              )
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _registerUnknownBarcode(String barcode) async {
+    await _perform(context, () async {
+      final categories = await ref.read(categoriesProvider.future);
+      if (!mounted) return;
+      if (categories.isEmpty) {
+        throw BakeryException(widget.copy('Add a category first.'));
+      }
+      if (ref.read(userProvider).valueOrNull?.can('inventory') != true) return;
+      await _showInventoryProductEditor(
+        context,
+        ref,
+        widget.copy,
+        categories,
+        initialBarcode: barcode,
+      );
+    });
   }
 
   Future<void> _scan(List<Product> products) async {

@@ -85,7 +85,8 @@ class _OwnerDailySummaryCardState extends ConsumerState<OwnerDailySummaryCard> {
           throw StateError('WhatsApp unavailable');
         }
       }
-    } catch (_) {
+    } catch (problem, stack) {
+      debugPrint('PDF fixture error: $problem $stack');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

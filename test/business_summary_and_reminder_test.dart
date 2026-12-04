@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,7 +59,22 @@ void main() {
         find.text('Estimated operating profit · Unavailable'),
         findsOneWidget,
       );
-      expect(find.text('Export daily PDF'), findsOneWidget);
+      final picker = _PdfSaveFixture();
+      FilePicker.platform = picker;
+      final exportAction = find.text('Export daily PDF');
+      await tester.ensureVisible(exportAction);
+      await tester.runAsync(() async {
+        await tester.tap(exportAction);
+        await picker.finished.future.timeout(const Duration(seconds: 8));
+      });
+      await tester.pumpAndSettle();
+      expect(
+        picker.name,
+        matches(RegExp(r'^bakery-daily-summary-\d{4}-\d{2}-\d{2}\.pdf$')),
+      );
+      expect(picker.data, isNotNull);
+      expect(String.fromCharCodes(picker.data!.take(4)), '%PDF');
+      expect(picker.data!.length, greaterThan(1000));
       expect(tester.takeException(), isNull);
     },
   );
@@ -157,4 +174,26 @@ class _CompletedRpc<T> implements PostgrestFilterBuilder<T> {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PdfSaveFixture extends FilePicker {
+  String? name;
+  Uint8List? data;
+  final finished = Completer<void>();
+
+  @override
+  Future<String?> saveFile({
+    String? dialogTitle,
+    String? fileName,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Uint8List? bytes,
+    bool lockParentWindow = false,
+  }) async {
+    name = fileName;
+    data = bytes;
+    finished.complete();
+    return fileName;
+  }
 }

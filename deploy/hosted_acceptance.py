@@ -12,6 +12,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from staging_acceptance import AcceptanceError, AcceptanceRun, Api, ApiError, check, denied, target, uuid_value
+from hosted_customer_growth import run_customer_growth
 
 
 ACCOUNTS = {
@@ -23,8 +24,6 @@ REVIEW_CASES = {
              'A dedicated customer signs up and confirms access using the approved test inbox.'),
     'C-06': ('Customer search, cart, locale and repeat orders',
              'Flutter renders search, cart, checkout and repeat orders in English, Gujarati and Hindi.'),
-    'C-07': ('Loyalty, memberships and society group orders',
-             'Server pricing, points, eligibility, group order ownership and payment histories agree.'),
     'S-06': ('Simple staff mode and fast checkout',
              'Owner and cashier see only permitted actions. Shortcuts, held sale and recent receipts work.'),
     'S-07': ('Mixed tender, Udhar and store credit',
@@ -142,7 +141,7 @@ def verify_access(api, report, sessions):
     security('P-04', 'CASHIER', 'Cashier denied owner management', 'Staff management denies cashier access.',
              lambda token: decline('list_staff_accounts', {}, token))
     security('P-05', 'INVENTORY', 'Inventory denied cash close', 'Cash day report denies inventory access.',
-             lambda token: decline('get_shop_cash_day', {'p_day': datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat()}, token))
+             lambda token: decline('get_shop_cash_day', {'p_day': '2120-01-01'}, token))
     security('P-06', 'CASHIER', 'Cashier cannot elevate permissions', 'Role assignment denies cashier access before looking up the test-only identity.',
              lambda token: decline('set_staff_account', {
                  'p_email': 'absent-v14-acceptance-target@example.invalid', 'p_role': 'owner', 'p_active': True,
@@ -207,6 +206,8 @@ def cash_acceptance(api, report, sessions, enabled):
     run.sign_in_from_existing_sessions()
     try:
         run.preflight(prepare=True)
+        forged = {**run.basket('forged-price', 'pickup'), 'price': 1, 'total': 1}
+        run.quote(run.customer, forged, 1, 0)
         run.execute()
         for test_id, title in cases:
             report.record(test_id, title, expected,
@@ -229,6 +230,7 @@ def main():
     parser.add_argument('--report', type=Path)
     parser.add_argument('--local', action='store_true', help='Use an isolated loopback Supabase project.')
     parser.add_argument('--execute-cash', action='store_true', help='Create identifiable fixtures and run cash order mutations.')
+    parser.add_argument('--execute-growth', action='store_true', help='Run explicitly configured, marked growth fixtures.')
     args = parser.parse_args()
     report = Report()
     expected = 'The approved staging Auth HTTPS endpoint responds.'
@@ -243,6 +245,13 @@ def main():
     except AcceptanceError as error:
         report.record('P-01', 'Staging connection', expected, str(error), 'Blocked')
         api = None
+
+    if api:
+        def anonymous_orders():
+            denied(lambda: api.rows('orders', {'select': 'id', 'limit': '0'}), authenticated=False)
+            return 'The API denied anonymous access before delivering order data.'
+
+        report.attempt('P-10', 'Anonymous order isolation', 'Anonymous callers cannot query order records.', anonymous_orders)
 
     sessions = {}
     with ThreadPoolExecutor(max_workers=len(ACCOUNTS)) as executor:
@@ -268,6 +277,7 @@ def main():
         sessions.clear()
     verify_access(api, report, sessions)
     cash_acceptance(api, report, sessions, args.execute_cash)
+    run_customer_growth(api, report, sessions, execute_fixtures=args.execute_growth)
     for test_id, (title, expected) in REVIEW_CASES.items():
         report.record(test_id, title, expected,
                       'Dedicated hosted workflow or physical evidence has not been recorded.', 'Blocked')

@@ -1,10 +1,14 @@
 part of 'admin.dart';
 
 class _Catalogue extends ConsumerStatefulWidget {
-  const _Catalogue({required this.copy, this.inventory = false});
+  const _Catalogue({
+    required this.copy,
+    this.inventory = false,
+    this.startWithLowStock = false,
+  });
 
   final _Copy copy;
-  final bool inventory;
+  final bool inventory, startWithLowStock;
 
   @override
   ConsumerState<_Catalogue> createState() => _CatalogueState();
@@ -12,23 +16,63 @@ class _Catalogue extends ConsumerStatefulWidget {
 
 class _CatalogueState extends ConsumerState<_Catalogue> {
   String _query = '';
-  bool _onlyLow = false;
+  late bool _onlyLow = widget.startWithLowStock;
   bool _exportingStock = false;
   int _visible = 35;
 
-  Future<void> _product(List<Category> categories, [Product? product]) async {
-    final repository = ref.read(repositoryProvider);
+  Future<void> _product(List<Category> categories, [Product? product]) =>
+      _showInventoryProductEditor(
+        context,
+        ref,
+        widget.copy,
+        categories,
+        product: product,
+      );
+
+  Future<void> _scanProduct(List<Category> categories) async {
+    final code = await _showAdminDialog<String>(
+      context: context,
+      builder: (_) => _InventoryBarcodeEntry(copy: widget.copy),
+    );
+    if (code == null || !mounted) return;
+    Product? matched;
+    final searched = await _perform(context, () async {
+      final codes = await ref.read(_inventoryCodesProvider.future);
+      if (!mounted) return;
+      final products = await ref.read(adminProductsProvider.future);
+      matched = products
+          .where(
+            (product) =>
+                product.barcode == code ||
+                (codes?[product.id]?.barcodes.contains(code) ?? false),
+          )
+          .firstOrNull;
+    });
+    if (!mounted || !searched) return;
+    await _showInventoryProductEditor(
+      context,
+      ref,
+      widget.copy,
+      categories,
+      product: matched,
+      initialBarcode: code,
+    );
+  }
+
+  Future<void> _bulkBarcodes(SupabaseClient client) async {
     final saved = await _showAdminDialog<bool>(
       context: context,
-      builder: (_) => _ProductEditor(
+      builder: (_) => _InventoryBulkBarcodes(
         copy: widget.copy,
-        categories: categories,
-        product: product,
-        onSave: repository.saveProduct,
-        onUpload: repository.uploadImage,
+        save: (rows) async {
+          await client.rpc(
+            'bulk_assign_product_barcodes',
+            params: {'p_rows': rows},
+          );
+        },
       ),
     );
-    if (saved == true && mounted) _refreshProducts(ref);
+    if (mounted && saved == true) ref.invalidate(_inventoryCodesProvider);
   }
 
   Future<void> _category([Category? category]) async {
@@ -193,6 +237,9 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
     final inventory = widget.inventory;
     final categories = ref.watch(categoriesProvider);
     final client = ref.watch(connectedClientProvider);
+    final codes = ref.watch(_inventoryCodesProvider).valueOrNull;
+    final canViewValuation =
+        ref.watch(userProvider).valueOrNull?.can('reports') == true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -210,7 +257,16 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                 icon: const Icon(Icons.upload_file_outlined),
                 label: Text(copy('Import opening stock')),
               ),
-            if (inventory && client != null)
+            if (inventory && codes != null)
+              OutlinedButton.icon(
+                onPressed: () => _showAdminDialog<void>(
+                  context: context,
+                  builder: (_) => _InventoryReorderDialog(copy: copy),
+                ),
+                icon: const Icon(Icons.playlist_add_check),
+                label: Text(_inventoryCopy(copy, 'Reorder and expiry')),
+              ),
+            if (inventory && client != null && canViewValuation)
               OutlinedButton.icon(
                 onPressed: () => _showAdminDialog<void>(
                   context: context,
@@ -234,6 +290,18 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                 label: Text(copy('Refresh stock')),
               ),
             if (!inventory) ...[
+              if (categories.valueOrNull?.isNotEmpty == true)
+                OutlinedButton.icon(
+                  onPressed: () => _scanProduct(categories.valueOrNull!),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: Text(_inventoryCopy(copy, 'Scan product')),
+                ),
+              if (client != null && codes != null)
+                OutlinedButton.icon(
+                  onPressed: () => _bulkBarcodes(client),
+                  icon: const Icon(Icons.playlist_add_outlined),
+                  label: Text(_inventoryCopy(copy, 'Assign barcodes')),
+                ),
               if (client != null)
                 OutlinedButton.icon(
                   onPressed: () => _import(client),
@@ -325,10 +393,13 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
             final shown =
                 products.where((product) {
                   final category = names[product.categoryId] ?? '';
+                  final barcodeData = codes?[product.id];
+                  final identifiers =
+                      '${barcodeData?.sku ?? ''} ${barcodeData?.barcodes.join(' ') ?? ''}';
                   return (!_onlyLow ||
                           (product.active &&
                               product.stock <= product.lowStock)) &&
-                      '${product.name} ${product.brand} ${product.barcode} $category'
+                      '${product.name} ${product.brand} ${product.barcode} $category $identifiers'
                           .toLowerCase()
                           .contains(_query);
                 }).toList()..sort(
@@ -352,6 +423,8 @@ class _CatalogueState extends ConsumerState<_Catalogue> {
                     _ProductTile(
                       product: shown[index],
                       category: names[shown[index].categoryId] ?? '',
+                      sku: codes?[shown[index].id]?.sku ?? '',
+                      location: codes?[shown[index].id]?.location ?? '',
                       inventory: inventory,
                       copy: copy,
                       edit: categories.valueOrNull?.isNotEmpty == true
@@ -384,6 +457,8 @@ class _ProductTile extends StatelessWidget {
   const _ProductTile({
     required this.product,
     required this.category,
+    required this.sku,
+    required this.location,
     required this.inventory,
     required this.copy,
     required this.edit,
@@ -393,7 +468,7 @@ class _ProductTile extends StatelessWidget {
   });
 
   final Product product;
-  final String category;
+  final String category, sku, location;
   final bool inventory;
   final _Copy copy;
   final VoidCallback? edit, history, batches;
@@ -409,6 +484,8 @@ class _ProductTile extends StatelessWidget {
     final facts = [
       if (category.isNotEmpty) category,
       if (product.size.isNotEmpty) product.size,
+      if (sku.isNotEmpty) sku,
+      if (inventory && location.isNotEmpty) location,
       if (!inventory) money(product.price),
       if (inventory) '${copy('Stock')} ${product.stock}',
       if (inventory && expiry != null) expiry,
@@ -611,6 +688,8 @@ class _ProductEditor extends StatefulWidget {
     required this.copy,
     required this.categories,
     required this.product,
+    required this.initialBarcode,
+    required this.inventory,
     required this.onSave,
     required this.onUpload,
   });
@@ -618,7 +697,9 @@ class _ProductEditor extends StatefulWidget {
   final _Copy copy;
   final List<Category> categories;
   final Product? product;
-  final Future<void> Function(Product) onSave;
+  final String initialBarcode;
+  final _OpsRow? inventory;
+  final Future<void> Function(Product, _OpsRow, bool) onSave;
   final Future<String> Function(String, Uint8List) onUpload;
 
   @override
@@ -630,12 +711,14 @@ class _ProductEditorState extends State<_ProductEditor> {
   late String _category;
   late bool _vegetarian, _active, _featured;
   bool _uploading = false;
+  bool _marginReviewed = false;
   String? _storedImage;
 
   @override
   void initState() {
     super.initState();
     final product = widget.product;
+    final details = widget.inventory;
     final image = product?.image ?? '';
     if (image.startsWith('data:')) _storedImage = image;
     _fields = {
@@ -655,7 +738,22 @@ class _ProductEditorState extends State<_ProductEditor> {
       'Low-stock alert at': TextEditingController(
         text: '${product?.lowStock ?? 5}',
       ),
-      'Barcode': TextEditingController(text: product?.barcode),
+      'Barcode': TextEditingController(
+        text: product?.barcode ?? widget.initialBarcode,
+      ),
+      if (details != null) ...{
+        'Additional barcodes': TextEditingController(
+          text: (details['additional_barcodes'] as List?)?.join('\n'),
+        ),
+        'Shelf': TextEditingController(text: details['shelf'] as String?),
+        'Rack': TextEditingController(text: details['rack'] as String?),
+        'Storage location': TextEditingController(
+          text: details['storage_location'] as String?,
+        ),
+        'Margin target (%)': TextEditingController(
+          text: _amountText(_opsInt(details, 'margin_threshold_bps')),
+        ),
+      },
       'Image URL or asset path': TextEditingController(
         text: _storedImage == null ? image : '',
       ),
@@ -665,7 +763,7 @@ class _ProductEditorState extends State<_ProductEditor> {
         ? product!.categoryId
         : widget.categories.first.id;
     _vegetarian = product?.vegetarian ?? true;
-    _active = product?.active ?? true;
+    _active = product?.active ?? widget.initialBarcode.isEmpty;
     _featured = product?.featured ?? false;
   }
 
@@ -678,6 +776,30 @@ class _ProductEditorState extends State<_ProductEditor> {
   }
 
   String _value(String label) => _fields[label]!.text.trim();
+
+  bool get _needsMarginReview {
+    final price = _parsePaise(_value('Selling price (₹)'));
+    final cost = _parsePaise(_value('Purchase cost (₹)'));
+    final target = _fields['Margin target (%)'] == null
+        ? 0
+        : _parsePaise(_value('Margin target (%)'));
+    if (price == null || cost == null || target == null || cost == 0) {
+      return false;
+    }
+    return (price != widget.product?.price ||
+            cost != widget.product?.cost ||
+            target != _opsInt(widget.inventory ?? {}, 'margin_threshold_bps') ||
+            (_active && widget.product?.active == false)) &&
+        (price - cost) * 10000 < price * target;
+  }
+
+  void _priceChanged(String _) => setState(() => _marginReviewed = false);
+
+  List<String> _extraBarcodes(String value) => value
+      .split(RegExp(r'[\r\n,]+'))
+      .map((text) => text.trim())
+      .where((text) => text.isNotEmpty)
+      .toList();
 
   Future<void> _upload() async {
     if (_uploading) return;
@@ -721,6 +843,11 @@ class _ProductEditorState extends State<_ProductEditor> {
         widget.copy('MRP must be at least the selling price.'),
       );
     }
+    if (_needsMarginReview && !_marginReviewed) {
+      throw BakeryException(
+        _inventoryCopy(widget.copy, 'Review this price before saving.'),
+      );
+    }
     await widget.onSave(
       Product(
         id: existing?.id ?? '',
@@ -743,6 +870,17 @@ class _ProductEditorState extends State<_ProductEditor> {
         featured: _featured,
         expiresAt: existing?.expiresAt,
       ),
+      {
+        if (widget.inventory != null) ...{
+          'revision': widget.inventory?['revision'],
+          'margin_threshold_bps': _parsePaise(_value('Margin target (%)')),
+          'shelf': _value('Shelf'),
+          'rack': _value('Rack'),
+          'storage_location': _value('Storage location'),
+          'additional_barcodes': _extraBarcodes(_value('Additional barcodes')),
+        },
+      },
+      _marginReviewed,
     );
   }
 
@@ -774,7 +912,75 @@ class _ProductEditorState extends State<_ProductEditor> {
           'MRP (₹)',
           'Purchase cost (₹)',
         ])
-          _paiseInput(_fields[label]!, copy, label),
+          _paiseInput(_fields[label]!, copy, label, onChanged: _priceChanged),
+        if (widget.inventory != null) ...[
+          TextFormField(
+            controller: _fields['Margin target (%)'],
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: _inventoryCopy(copy, 'Margin target (%)'),
+            ),
+            onChanged: _priceChanged,
+            validator: (value) {
+              final target = _parsePaise(value ?? '');
+              return target != null && target >= 0 && target <= 10000
+                  ? null
+                  : _inventoryCopy(copy, 'Enter a percentage from 0 to 100.');
+            },
+          ),
+          if (widget.inventory?['sku'] case final String sku)
+            SelectableText('SKU · $sku'),
+          for (final label in ['Shelf', 'Rack', 'Storage location'])
+            TextFormField(
+              controller: _fields[label],
+              decoration: InputDecoration(
+                labelText: _inventoryCopy(copy, label),
+              ),
+              maxLength: label == 'Storage location' ? 120 : 80,
+            ),
+          TextFormField(
+            controller: _fields['Additional barcodes'],
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(
+              labelText: _inventoryCopy(copy, 'Additional barcodes'),
+              helperText: _inventoryCopy(copy, 'Enter one barcode per line.'),
+            ),
+            validator: (value) {
+              final codes = _extraBarcodes(value ?? '');
+              final pattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$');
+              return codes.length > 12 ||
+                      codes.toSet().length != codes.length ||
+                      codes.any(
+                        (code) =>
+                            !pattern.hasMatch(code) ||
+                            code == _value('Barcode'),
+                      )
+                  ? _inventoryCopy(copy, 'Enter each valid barcode once.')
+                  : null;
+            },
+          ),
+          if (widget.product != null)
+            _InventoryProductHistoryActions(
+              copy: copy,
+              product: widget.product!,
+              details: widget.inventory!,
+            ),
+        ],
+        if (_needsMarginReview)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              _inventoryCopy(
+                copy,
+                'The price is below cost or below the margin target.',
+              ),
+            ),
+            subtitle: Text(_inventoryCopy(copy, 'I reviewed this price.')),
+            value: _marginReviewed,
+            onChanged: (value) =>
+                setState(() => _marginReviewed = value == true),
+          ),
         TextFormField(
           controller: _fields['Low-stock alert at'],
           keyboardType: TextInputType.number,
@@ -855,7 +1061,10 @@ class _ProductEditorState extends State<_ProductEditor> {
           contentPadding: EdgeInsets.zero,
           title: Text(copy('Active')),
           value: _active,
-          onChanged: (value) => setState(() => _active = value),
+          onChanged: (value) => setState(() {
+            _active = value;
+            _marginReviewed = false;
+          }),
         ),
       ],
     );
@@ -1262,10 +1471,12 @@ TextFormField _input(
 TextFormField _paiseInput(
   TextEditingController controller,
   _Copy copy,
-  String label,
-) => TextFormField(
+  String label, {
+  ValueChanged<String>? onChanged,
+}) => TextFormField(
   controller: controller,
   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+  onChanged: onChanged,
   decoration: InputDecoration(labelText: copy(label)),
   validator: (value) => _parsePaise(value ?? '') == null
       ? copy('Enter a valid amount with up to two decimals.')

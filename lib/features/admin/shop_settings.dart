@@ -291,6 +291,13 @@ class _ProductImportState extends State<_ProductImport> {
           ),
         if (_fileName.isNotEmpty)
           Text('$_fileName · ${_rows.length} ${copy('products')}'),
+        if (_rows.any((row) => _opsInt(row, 'cost') > _opsInt(row, 'price')))
+          Text(
+            _inventoryCopy(
+              copy,
+              'Some selling prices are below cost. Review them before activating products.',
+            ),
+          ),
         for (final row in _rows.take(5))
           Text(
             '${row['name']} · ${row['category']} · ${money(_opsInt(row, 'price'))}',

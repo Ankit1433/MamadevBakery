@@ -18,18 +18,20 @@ import '../../core/design.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/routes.dart';
-import '../../data/records.dart' show readOrder;
+import '../../data/records.dart' show readOrder, readProduct, writeProduct;
 import '../analytics/analytics_panel.dart';
 import '../customer/localization.dart';
 import '../delivery/delivery_gateway.dart';
 import '../pos/android_print.dart';
 import '../pos/offline_counter.dart';
 import '../pos/pos_documents.dart';
+import '../staff/staff_management_panel.dart';
 import 'catalogue_xlsx.dart';
 
 part 'dashboard.dart';
 part 'simple_owner.dart';
 part 'catalogue.dart';
+part 'catalogue_intelligence.dart';
 part 'stock_history.dart';
 part 'orders.dart';
 part 'sales.dart';
@@ -58,7 +60,9 @@ enum _Section {
   reports('Reports', Icons.bar_chart_outlined),
   analytics('Analytics', Icons.insights_outlined),
   growth('Growth', Icons.trending_up),
-  settings('Store settings', Icons.settings_outlined);
+  settings('Store settings', Icons.settings_outlined),
+  staff('Staff access', Icons.manage_accounts_outlined),
+  approvals('Approvals', Icons.fact_check_outlined);
 
   const _Section(this.label, this.icon);
   final String label;
@@ -242,6 +246,9 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
     _Section.delivery || _Section.settings => widget.user.can('settings'),
     _Section.growth =>
       widget.growthPanel != null && widget.user.can('settings'),
+    _Section.staff =>
+      widget.user.staffRole != null && widget.user.can('staff_management'),
+    _Section.approvals => widget.user.staffRole != null,
   };
 
   @override
@@ -394,6 +401,10 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                         _ => null,
                                       },
                                     ),
+                                    if (task == null)
+                                      ShopPaymentRemindersPanel(
+                                        languageCode: language,
+                                      ),
                                   ],
                                 ),
                                 _Section.reports => _Reports(
@@ -415,6 +426,9 @@ class _AdminConsoleState extends ConsumerState<_AdminConsole> {
                                 _Section.growth =>
                                   widget.growthPanel?.call(copy.gujarati) ??
                                       _ConnectOperations(copy: copy),
+                                _Section.staff => const StaffManagementPanel(),
+                                _Section.approvals =>
+                                  const StaffApprovalsPanel(),
                               },
                             ],
                           ),
@@ -837,6 +851,15 @@ Future<bool> _perform(
     return true;
   } catch (error) {
     if (context.mounted) {
+      if (error is PostgrestException && error.code == 'PT428') {
+        final client = ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(connectedClientProvider);
+        if (await offerStaffApprovalRequest(context, client, error))
+          return false;
+        if (!context.mounted) return false;
+      }
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(error.toString())));

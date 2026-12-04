@@ -667,6 +667,9 @@ const _hindi = <String, String>{
 };
 
 const _additionalStaffCopy = <String, (String, String)>{
+  'Staff access': ('સ્ટાફની પરવાનગી', 'स्टाफ़ की अनुमति'),
+  'Approvals': ('મંજૂરીઓ', 'मंज़ूरियाँ'),
+  'Add a category first.': ('પહેલાં શ્રેણી ઉમેરો.', 'पहले एक श्रेणी जोड़ें।'),
   'Retail counter operations': (
     'કાઉન્ટરની વેચાણ સુવિધાઓ',
     'काउंटर की बिक्री सुविधाएँ',
