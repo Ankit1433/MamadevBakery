@@ -33,7 +33,7 @@
 
 ## Shop and builds
 
-- [ ] Read the exact migration history in the authorized staging project. Exercise the matching v1.3.0 upgrade from 21 or 30 in a restored copy first. Confirm the final count and the correct Edge Function revisions in the rollout record, then enable one feature at a time.
+- [ ] Read the exact migration history in the authorized staging project. Exercise the v1.4.0 upgrade from 39 to 49 in a restored copy first. Confirm the final count and the correct Edge Function revisions in the rollout record, then enable one feature at a time.
 - [ ] On an affordable ARM64 phone, install over v1.2.0 using the GitHub update prompt. Verify the existing login and app data survive. Try TalkBack and large text.
 - [ ] Test a held and a provisional counter draft through airplane mode, process restart and reconnect. Check a competing purchase for one remaining item, a full counter return, a credit note and daily cash close.
 - [ ] Check 58 mm and 80 mm print output on the shop’s actual Android Print Service over each printer connection used. Scan a generated barcode and compare it with the catalogue.
@@ -46,13 +46,15 @@
 - [ ] Run static analysis, Flutter tests, PostgreSQL role and concurrency regressions, browser checkout and the web size check. Record the artifact version and roll-back version.
 
 
-## v1.3.0 hosted and physical acceptance
+## v1.4.0 hosted and physical acceptance
 
 | Check | How to verify |
 | --- | --- |
-| Same-signature update | On an affordable ARM64 Android phone with v1.2.0, open the shop, use the GitHub update prompt, verify version 1.3.0 build 5, then confirm the existing sign-in and saved data survive. Repeat with large text and TalkBack. |
+| Same-signature update | On an affordable ARM64 Android phone with v1.3.0, open the shop, use the GitHub update prompt, verify version 1.4.0 build 6, then confirm the existing sign-in and saved data survive. Repeat with large text and TalkBack. |
 | Interrupted counter session | Hold a sale, disconnect before synchronization, close the app, reopen it and reconnect. Confirm a single order, charge and stock movement. Test a competing checkout against the last item. |
 | Returns and drawer | Return part of an item line, attempt to exceed the original quantity in another staff session, and compare the credit note with the daily cash close. Check both directions of a paid exchange and test store credit and Udhar against the correct customer. |
+| Staff roles and approvals | Test owner, cashier and inventory accounts. Check restricted operations, deactivation, staff audit, exact approval, one-use replay rejection and owner self-lockout prevention. |
+| Mixed tender and cash close | Use a marked transaction with cash and UPI, confirm payment in the shop app, verify received amount and change, then reconcile a partial return and the drawer. |
 | Units, invoices and receipts | Compare pack and base quantities and actual stock. Check receipt and credit note output on the shop printer. Review GST and HSN settings and wording with a qualified professional before commercial use. |
 | Growth and privacy | Use two confirmed customer accounts. Verify individual baskets, settlement, and permission boundaries. Verify opt-out suppresses cart reminders. Test payment-provider behavior only during an approved test window. |
 | Onboarding and inventory | Preview a product import and opening stock, verify failures do not leave partial rows, and reconcile imported batches to a physical count. Walk a shop owner through setup in their preferred language. |

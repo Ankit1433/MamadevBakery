@@ -1,6 +1,6 @@
 # Mamadev Bakery hosted staging acceptance
 
-Use the existing Supabase project `xioavpiakcvwxumpwvoe`. The latest reported hosted baseline has 21 migrations and three Edge Functions. The v1.3.0 release supports the 21-migration history and the 30-migration v1.2.0 history. Record the actual migration count and use the matching upgrade file or the guarded CLI rollout. It checks the exact target and committed migrations, preserves data and disables seed application. Real provider tests use staging credentials and disposable test accounts. [Versioned builds](https://github.com/Ankit1433/MamadevBakery/tree/release-1.3.0-assets)
+Use the existing Supabase project `xioavpiakcvwxumpwvoe`. The latest operator report is 39 migrations. The v1.4.0 release upgrades that baseline to 49 migrations. Record the actual migration count and use the matching upgrade file or the guarded CLI rollout. It checks the exact target and committed migrations, preserves data and disables seed application. Real provider tests use staging credentials and disposable test accounts. [Versioned builds](https://github.com/Ankit1433/MamadevBakery/tree/release-1.4.0-assets)
 
 The rollout runs only during an approved staging window. Open the existing app for a read-only check beforehand. Keep advanced settings off until the database upgrade and acceptance checks are complete.
 
@@ -31,16 +31,16 @@ unset SUPABASE_DB_PASSWORD
 
 ## 2. Set up test identities and verify cash orders
 
-In the existing project, create or designate two separate confirmed test customers and one confirmed test staff account. Grant staff only to the intended identity. For a test account without SMTP, use the dashboard’s confirmation option when creating it. Use disposable addresses and a separate browser profile for each role. [Staff setup](../supabase/README.md#local-supabase)
+Use two dedicated confirmed customers and separate owner, cashier, and inventory accounts. Store their ten `TEST_*` bindings in the secure runtime, limited to the existing staging host. Use approved individual role grants after reviewing the staff matrix. [Staff permissions](PERMISSIONS.md)
 
-Run the cash acceptance command with the same public key. Enter the three test accounts at the local prompts. It uses the existing Udhna Gam sample zone unless you provide `BAKERY_QA_ZONE_ID` and the corresponding synthetic `BAKERY_QA_ADDRESS_LINE`. Schedule this run during a staging test window since it creates a temporary active product, a synthetic address and four clearly marked cash records. It archives the test product and leaves the order ledger intact. Release or cancel any remaining marked open records if the run reports that cleanup could not complete.
+Run the Auth and permission preflight first. It uses the existing project publishable key and writes only sanitized outcomes to its report. For a subsequent approved cash acceptance run, add `--execute-cash` and configure `BAKERY_QA_ZONE_ID` and `BAKERY_QA_ADDRESS_LINE` if the default sample zone does not apply. The runner generates a dedicated test product and address and archives or removes them during cleanup. Completed ledger records remain identifiable for reconciliation.
 
 ```sh
 export SUPABASE_PROJECT_REF=xioavpiakcvwxumpwvoe
-python3 deploy/staging_acceptance.py --prepare --execute
+python3 -B deploy/hosted_acceptance.py --report hosted-acceptance.md
 ```
 
-The runner checks customer address and order isolation, staff-only operations, server prices and delivery fees, pickup, COD, proof of delivery, counter billing, order retry and inventory deductions and restoration. In the signed APK, verify sign-in, order tracking and the counter workflow on an Android phone. Test scanning and receipt printing with the shop’s actual equipment. [APK download](https://raw.githubusercontent.com/Ankit1433/MamadevBakery/release-1.3.0-assets/Mamadev-Bakery-1.3.0-staging-arm64.apk)
+The optional `--execute-growth` switch uses explicitly marked fixture IDs for membership, loyalty and society scenarios. Each fixture is scoped to the dedicated accounts and checked before transactions. Staff roles, fixture creation and any feature flag changes require their approved staging setup. Keep payment, push and automated external reminders disabled. [Hosted evidence](HOSTED_ACCEPTANCE.md)
 
 ## 3. Enable Web and staged integrations when you are ready
 

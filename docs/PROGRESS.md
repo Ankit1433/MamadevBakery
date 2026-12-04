@@ -102,3 +102,7 @@ Five specialists implemented retail operations, growth, experience, analytics, a
 - Release checks include archive restore, migration-history verification, and stronger Android update version validation. [Feature evidence and remaining checks](ACCEPTANCE.md#functional-staging-release-130)
 
 Local verification passed for 55 Flutter tests and ten mocked Edge Function tests. PostgreSQL verified both SQL upgrade paths, real lock contention, disconnected retail retries, HTTP access controls and a populated backup and recovery drill.
+
+## 1.4.0 Business Edition
+
+Six specialist agents used isolated Git worktrees. The lead coordinated contracts, staged schema and release engineering. Work includes a permission-aware Simple mode, mixed counter money flows, guarded staff access and approvals, business reporting and reminder drafts, product intelligence, and separate hosted and local evidence. [Staff quick guide](STAFF_QUICK_GUIDE.md) · [Staff permission matrix](PERMISSIONS.md)

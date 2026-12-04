@@ -11,9 +11,10 @@ Mamadev Bakery is a Flutter storefront and staff dashboard for a family bakery a
 
 **Stack** · Flutter, Dart, Riverpod, GoRouter, Supabase, PostgreSQL, and Supabase Edge Functions.
 
-**Project status** · The local demo runs with sample data. The operator confirmed 21 migrations and three Edge Functions on the existing Supabase staging project. The v1.3.0 release supports both the original 21-migration baseline and the 30-migration v1.2.0 baseline. The upgraded schema has 39 versions. Hosted rollout and shop testing require authorization. [Implementation tracker](docs/PROGRESS.md)
+**Project status** · The existing staging project was reported at 39 migrations. The v1.4.0 upgrade adds ten migrations and requires an approved staging window. Anonymous staging checks and authenticated production acceptance are recorded separately. [Implementation tracker](docs/PROGRESS.md) · [Hosted acceptance](docs/HOSTED_ACCEPTANCE.md)
 
-The staging downloads include both incremental Supabase SQL paths, the signed Android builds and the connected Web ZIP. Use the versioned checksums to verify the downloads. [1.3.0 staging artifacts](https://github.com/Ankit1433/MamadevBakery/tree/release-1.3.0-assets)
+The staging downloads include signed Android builds, a connected Web ZIP, the incremental SQL file from 39 migrations, and SHA-256 checksums. [1.4.0 staging artifacts](https://github.com/Ankit1433/MamadevBakery/tree/release-1.4.0-assets)
+
 
 ## Storefront screenshots
 
@@ -114,3 +115,6 @@ Local demo mode retains the sample catalogue, cash checkout and counter workflow
 - [Production launch checklist](docs/LAUNCH_CHECKLIST.md) lists approvals, credentials and release checks.
 - [Security audit](docs/SECURITY.md) records authorization, storage and release checks.
 - [Recovery guide](docs/RECOVERY.md) covers restore verification and rollout recovery.
+
+- [Staff quick guide in English, Gujarati, and Hindi](docs/STAFF_QUICK_GUIDE.md)
+- [Staff permission matrix](docs/PERMISSIONS.md)

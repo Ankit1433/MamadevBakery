@@ -99,3 +99,9 @@ Razorpay, Firebase push, public Web hosting and hosted backup activation remain 
 | Release and recovery | Separate migration artifacts target exact 21- and 30-version histories and converge on 39 versions. The suite exercises records from the original releases, provider-free HTTP smoke, and isolated recovery. | Apply the approved path after a recoverable backup. Test installation over v1.2.0 and account and data retention on a real phone. |
 
 The hosted project's last confirmed history was 21 versions and three Edge Functions. Hosted schema rollout, Razorpay and Firebase activation, Web hosting and hosted backups require separate approval. [Shop operations](OPERATIONS.md#daily-work-in-v130) · [Hosted and device acceptance](LAUNCH_CHECKLIST.md#v130-hosted-and-physical-acceptance)
+
+## v1.4.0 Business Edition
+
+Integrated Simple and Advanced staff modes, scoped staff roles, owner approvals, mixed tender and refunds, product history and catalogue controls, multilingual summaries and reviewable reminder drafts. Optional capabilities that need the new schema use compatibility guards. The release migration targets all 39 versions of v1.3.0 and adds ten versions.
+
+Hosted evidence is rated separately for each case. Real sign-in, staff permissions, order and money movement require test accounts and approved fixtures. Local screenshots use synthetic demo data. Physical installation, low-memory performance, payment verification, scanner and thermal printing remain individual acceptance checks. [Hosted acceptance matrix](HOSTED_ACCEPTANCE.md) · [Device and launch checklist](LAUNCH_CHECKLIST.md)

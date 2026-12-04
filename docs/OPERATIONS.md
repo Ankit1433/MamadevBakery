@@ -117,3 +117,13 @@ Run the PostgreSQL QA suite against a disposable database to exercise supplier r
 ```sh
 scripts/qa/db-docker.sh --verify-api
 ```
+
+## Daily work in v1.4.0
+
+Use **Simple mode** for the till, pending orders, stock, approved accounts, expenses and closing. Use **Advanced ERP mode** for settings, staff and approvals. Both modes use the active account's permissions. [Staff quick guide in English, Gujarati and Hindi](STAFF_QUICK_GUIDE.md)
+
+In an upgraded store, an authorized owner can enable mixed payments in **Retail setup**. Enter each tender in whole paise through the rupee fields and verify the combined amount. For UPI, confirm receipt in the shop's bank or merchant app. Use the same pending reference when retrying after an interrupted response. Mixed return amounts are allocated against the original tender balances. Cash-only exchanges retain their existing workflow. Return receipts and daily cash close show the resulting movements.
+
+In **Products**, inspect selling price, cost and MRP history before adjusting prices. Existing orders and purchase receipts retain their recorded amounts. Assign unique primary and alternate barcodes, SKU and storage location as needed. Authorized staff can start a product form from an unknown barcode. Supply the product details from the item's label or invoice.
+
+In **Accounting**, review outstanding balances and payment history. Set a due date and review a reminder draft before using manual sharing. Customer reminders require consent. In **Analytics**, choose a Surat business day and compare sales, tender collections, refunds, expenses and estimates with the till. Use the PDF or manually share the summary. [Staff permissions](PERMISSIONS.md)
