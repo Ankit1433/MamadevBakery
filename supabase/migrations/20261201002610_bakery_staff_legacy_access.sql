@@ -17,12 +17,8 @@ begin
       ('public.get_counter_retail_sale(uuid)', 'counter'),
       ('public.get_counter_invoice(uuid)', 'counter'),
       ('public.retail_counter_features()', 'counter'),
-      ('public.list_delivery_operations()', 'orders'),
-      ('public.dispatch_manual_deliveries(uuid[],text,text)', 'orders'),
-      ('public.complete_manual_delivery(uuid,text)', 'orders'),
       ('public.update_order(uuid,text)', 'orders'),
       ('public.mark_paid(uuid)', 'orders'),
-      ('public.assign_delivery(uuid,text,text)', 'orders'),
       ('public.get_counter_item_returns(uuid)', 'returns'),
       ('public.preview_counter_item_return(uuid,jsonb)', 'returns'),
       ('public.record_counter_item_return(uuid,uuid,jsonb,text,jsonb,uuid,bigint,bigint)', 'returns'),
@@ -106,16 +102,14 @@ begin
     select jsonb_agg(
       case
         when v_full then bakery_private.order_data(o, true)
-        when o.fulfillment in ('delivery','society')
-          and o.status not in ('delivered','cancelled','refunded')
-          then bakery_private.order_data(o, false)
-            || jsonb_build_object('customer', split_part(o.customer, '@', 1))
         else bakery_private.order_data(o, false)
           || jsonb_build_object('customer',
                case when o.fulfillment = 'counter' then 'Counter sale'
-                    when o.status not in ('delivered','cancelled','refunded')
-                      then split_part(o.customer, '@', 1) else '' end,
-               'address', '', 'phone', '', 'instructions', '')
+                    when o.status in ('delivered','cancelled','refunded') then ''
+                    when strpos(o.customer, '@') > 0 then 'Customer'
+                    else left(split_part(trim(o.customer), ' ', 1), 48) end,
+               'address', '', 'phone', '', 'instructions', '',
+               'rider', '', 'courier_reference', '')
       end order by o.created_at desc, o.id)
     from public.orders o
     where v_full or o.fulfillment <> 'counter' or o.created_by = v_user
