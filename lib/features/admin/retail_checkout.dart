@@ -415,6 +415,9 @@ class _RetailReturnDialogState extends ConsumerState<_RetailReturnDialog> {
         Navigator.pop(context, true);
       }
     } catch (error) {
+      if (mounted && await offerStaffApprovalRequest(context, client, error)) {
+        return;
+      }
       final rejected =
           error is PostgrestException && _confirmedRetailRejected(error);
       if (rejected) await _requests?.clear();
@@ -756,7 +759,7 @@ class _MixedTenderDialogState extends ConsumerState<_MixedTenderDialog> {
                   ),
                 ),
               ),
-            if (needsAccount)
+            if (needsAccount) ...[
               OutlinedButton(
                 onPressed: () async {
                   final account = await _findCounterAccount(context, copy);
@@ -770,6 +773,20 @@ class _MixedTenderDialogState extends ConsumerState<_MixedTenderDialog> {
                       : _retailAccountLabel(_account!),
                 ),
               ),
+              if (_account case final account?) ...[
+                if (tenders.containsKey('udhar'))
+                  _AmountRow(
+                    _retailTenderLabel(copy, 'udhar'),
+                    (account['limit'] as int) -
+                        (account['udhar_balance'] as int),
+                  ),
+                if (tenders.containsKey('store_credit'))
+                  _AmountRow(
+                    _retailTenderLabel(copy, 'store_credit'),
+                    account['store_credit'] as int,
+                  ),
+              ],
+            ],
           ],
         ),
       ),

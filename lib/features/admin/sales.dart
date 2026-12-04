@@ -159,13 +159,24 @@ class _CounterState extends ConsumerState<_Counter> {
     final barcode = raw.trim();
     if (!_editing || barcode.isEmpty) return;
     final codes = ref.read(_posCatalogCodes).valueOrNull ?? const {};
+    final matchingBarcode = products
+        .where(
+          (product) =>
+              product.barcode == barcode ||
+              (codes[product.id]?['barcodes'] as List?)?.contains(barcode) ==
+                  true,
+        )
+        .firstOrNull;
     final normalized = barcode.toLowerCase();
-    final product = products.where((product) {
-      final configured = codes[product.id];
-      return product.barcode == barcode ||
-          (configured?['sku'] as String?)?.toLowerCase() == normalized ||
-          (configured?['barcodes'] as List?)?.contains(barcode) == true;
-    }).firstOrNull;
+    final product =
+        matchingBarcode ??
+        products
+            .where(
+              (product) =>
+                  (codes[product.id]?['sku'] as String?)?.toLowerCase() ==
+                  normalized,
+            )
+            .firstOrNull;
     if (product == null && !reportMissing) return;
     final quantity = product == null ? 0 : _items[product.id] ?? 0;
     final canAdd =
@@ -774,7 +785,7 @@ class _CounterState extends ConsumerState<_Counter> {
                               child: Text(copy(method.label)),
                             ),
                         ],
-                        onChanged: _busy
+                        onChanged: !_editing
                             ? null
                             : (value) {
                                 if (value != null) {
