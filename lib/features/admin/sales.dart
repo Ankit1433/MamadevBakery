@@ -1,8 +1,9 @@
 part of 'admin.dart';
 
 class _Counter extends ConsumerStatefulWidget {
-  const _Counter({required this.copy});
+  const _Counter({required this.copy, this.autofocusBarcode = false});
   final _Copy copy;
+  final bool autofocusBarcode;
 
   @override
   ConsumerState<_Counter> createState() => _CounterState();
@@ -383,6 +384,7 @@ class _CounterState extends ConsumerState<_Counter> {
                     TextField(
                       controller: _search,
                       focusNode: _searchFocus,
+                      autofocus: widget.autofocusBarcode,
                       enabled: _editing,
                       textInputAction: TextInputAction.search,
                       onSubmitted: (value) => _addBarcode(
@@ -776,15 +778,18 @@ enum _SalesWindow {
 }
 
 class _Reports extends ConsumerStatefulWidget {
-  const _Reports({required this.copy});
+  const _Reports({required this.copy, this.startToday = false});
   final _Copy copy;
+  final bool startToday;
 
   @override
   ConsumerState<_Reports> createState() => _ReportsState();
 }
 
 class _ReportsState extends ConsumerState<_Reports> {
-  _SalesWindow _window = _SalesWindow.week;
+  late _SalesWindow _window = widget.startToday
+      ? _SalesWindow.today
+      : _SalesWindow.week;
   bool _exporting = false;
 
   Future<void> _export(List<BakeryOrder> orders) async {
