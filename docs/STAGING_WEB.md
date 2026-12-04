@@ -1,6 +1,6 @@
 # HTTPS staging storefront
 
-Serve the connected Web artifact at the root of one approved staging HTTPS hostname. It connects directly to the existing Supabase staging project. The v1.1.0 artifact supports cash checkout and Web account recovery. Razorpay and push acceptance need a provider-enabled build and matching staging configuration. [Release assets](https://github.com/Ankit1433/MamadevBakery/tree/release-1.1.0-assets) · [Provider setup](DEPLOYMENT.md)
+Serve the connected Web artifact at the root of one approved staging HTTPS hostname. It connects directly to the existing Supabase staging project. The v1.4.0 artifact supports cash checkout and Web account recovery. Razorpay and push acceptance need a provider-enabled build and matching staging configuration. [Release assets](https://github.com/Ankit1433/MamadevBakery/tree/release-1.4.0-assets) · [Provider setup](DEPLOYMENT.md)
 
 ## One-time inputs
 
@@ -12,12 +12,12 @@ An approved existing static host can serve the same ZIP contents directly. Use r
 
 ## Start the static service
 
-In a fresh checkout of the reviewed `work` branch on the existing host, download the connected ZIP and check it against the published SHA-256. Extract it into a fresh `build/web` directory. `index.html`, `manifest.json` and `flutter_bootstrap.js` should be directly inside the directory. The `prebuilt` stage packages those files with the existing unprivileged Nginx configuration. [Release assets and checksums](https://github.com/Ankit1433/MamadevBakery/tree/release-1.1.0-assets)
+In a fresh checkout of the reviewed `work` branch on the existing host, download the connected ZIP and check it against the published SHA-256. Extract it into a fresh `build/web` directory. `index.html`, `manifest.json` and `flutter_bootstrap.js` should be directly inside the directory. The `prebuilt` stage packages those files with the existing unprivileged Nginx configuration. [Release assets and checksums](https://github.com/Ankit1433/MamadevBakery/tree/release-1.4.0-assets)
 
 ```sh
-export BAKERY_WEB_VERSION=1.1.0
+export BAKERY_WEB_VERSION=1.4.0
 test ! -e build/web && mkdir -p build/web && \
-  unzip -q /path/to/MamadevBakery-Staging-Web-1.1.0.zip -d build/web
+  unzip -q /path/to/MamadevBakery-Staging-Web-1.4.0.zip -d build/web
 test -f build/web/index.html && test -f build/web/manifest.json
 docker compose -p mamadev-staging -f deploy/staging.compose.yml up -d --build --wait
 curl --fail http://127.0.0.1:3000/healthz

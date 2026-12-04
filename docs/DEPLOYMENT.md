@@ -57,6 +57,12 @@ In Supabase **Authentication → URL Configuration**, set the Site URL to the ex
 
 For staff access, first confirm the staff identity in Auth, then grant its role from the database administration console using the exact confirmed email or user ID. Verify the account can open the staff console and that an ordinary customer is denied from a separate session. [Staff role setup](../supabase/README.md#local-supabase)
 
+### Rollback-only hosted financial acceptance
+
+Run [staging_financial_acceptance.sql](../deploy/staging_financial_acceptance.sql) in the verified staging SQL Editor as the database operator. The file checks a positive store-credit payment, supplier payment and reversal, expense reversal, the cash close on an unused historical date, and generation of one approved recurring plan. It creates synthetic records in one PostgreSQL subtransaction and rolls them back before reporting success. The operator should see a single result row confirming the rollback. Sequence numbers may advance. The test exits if it detects external integration flags or activity on its historical test date.
+
+The SQL checks exercise hosted PostgreSQL functions. Browser, device, and scheduled Cron execution have separate acceptance cases. [Hosted acceptance report](HOSTED_ACCEPTANCE.md)
+
 ## Docker Web
 
 The Flutter artifact is architecture-independent. The prebuilt target packages that artifact with unprivileged Nginx. Build this target on an existing Oracle Ampere ARM64 or AMD64 VM, or use Buildx on a development machine to build the desired runtime architecture.

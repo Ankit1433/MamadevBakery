@@ -1,6 +1,6 @@
 # Staging providers and scheduled jobs
 
-Use the existing Mamadev Bakery staging project, reference `xioavpiakcvwxumpwvoe`. The signed 1.1.0 cash-checkout builds can be used for hosted catalogue, sign-in, cash and staff checks first. Razorpay and device push require their own staging configurations and new builds with the corresponding public flags. Weekly cash orders and in-app birthday reminders can be tested without Razorpay or FCM. [Staging rollout](DEPLOYMENT.md#roll-out-to-the-existing-supabase-staging-project)
+Use the existing Mamadev Bakery staging project, reference `xioavpiakcvwxumpwvoe`. The signed 1.4.0 cash-checkout builds can be used for hosted catalogue, sign-in, cash and staff checks first. Razorpay and device push require their own staging configurations and new builds with the corresponding public flags. Weekly cash orders and in-app birthday reminders can be tested without Razorpay or FCM. [Staging rollout](DEPLOYMENT.md#roll-out-to-the-existing-supabase-staging-project)
 
 ## Access and values
 
