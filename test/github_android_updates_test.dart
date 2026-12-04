@@ -13,6 +13,27 @@ const _manifest = {
 };
 
 void main() {
+  test('v1.4 update metadata sends a v1.3 device to the pinned artifact', () {
+    const release = {
+      'packageId': 'in.smartbakery.smart_bakery',
+      'revision': _revision,
+      'versionCode': 6,
+      'versionName': '1.4.0',
+      'downloadUrl': 'https://example.invalid/other.apk',
+    };
+    final update = AndroidUpdate.fromManifest(
+      release,
+      5,
+      installedVersionName: '1.3.0',
+    );
+    expect(update?.apk.host, 'raw.githubusercontent.com');
+    expect(
+      update?.apk.path,
+      '/Ankit1433/MamadevBakery/$_revision/Mamadev-Bakery-1.4.0-staging-arm64.apk',
+    );
+    expect(AndroidUpdate.fromManifest(release, 6), isNull);
+  });
+
   test(
     'only a newer build resolves to a pinned APK in the bakery repository',
     () {

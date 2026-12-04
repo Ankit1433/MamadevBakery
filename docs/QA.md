@@ -21,11 +21,22 @@ flutter drive -d web-server --headless --no-web-resources-cdn \
   --target=integration_test/storefront_flow_test.dart
 ```
 
-Pass `--chrome-binary=/path/to/chrome` when ChromeDriver needs an explicit browser path. The browser suite exercises three demo workflows using the same helpers as the widget suite.
+Pass `--chrome-binary=/path/to/chrome` when ChromeDriver needs an explicit browser path. The browser suite exercises four demo workflows using the same helpers as the widget suite.
 
 - Sign in, search the catalogue, add an item to the cart, and confirm and track a cash pickup.
 - Sign in during delivery checkout, save a Surat address, and confirm cash on delivery with the configured fee.
 - Open the staff dashboard, complete each fulfillment transition for a pickup, and record the cash payment.
+- Switch the customer profile among Gujarati, Hindi and English, then return to the catalogue and verify its search control.
+
+Capture optional Chromium screenshots using the same demo-only tests. Keep this driver separate from hosted acceptance and use an empty destination directory for each run. It records the pickup, staff settlement and language screens, and captures corresponding failures when Chromium can still render the page.
+
+```sh
+BAKERY_QA_SCREENSHOT_DIR=/path/to/local/demo-evidence \
+flutter drive -d web-server --headless --no-web-resources-cdn \
+  --dart-define=BAKERY_QA_CAPTURE_DEMO=true \
+  --driver=integration_test/demo_screenshot_driver.dart \
+  --target=integration_test/storefront_flow_test.dart
+```
 
 ## PostgreSQL regression
 
@@ -43,9 +54,9 @@ scripts/qa/db-docker.sh --verify-api --verify-restore --verify-upgrade
 
 The REST check verifies explicit grants without automatic table access, guest catalogue reads, private product costs, owner-only profile and address access, address upsert, server-priced delivery, idempotent placement, and isolated staff actions. It also checks that the buyer sees a staff cancellation and the product's stock is restored.
 
-The upgrade check compares the exact 21- and 30-migration manifests to the repository, then rehearses each path in an independent populated database. The 21-version case verifies historical accounts, stock, orders, payments, and legacy checkout retries. The 30-version case adds an offline sale, its credit note, and an Udhar balance, then retries those operations against the upgraded schema. The remaining migrations run without rerunning the seed, and fresh-install regressions use a separate database.
+The upgrade check compares the exact 21-, 30- and 39-migration manifests to the repository, then rehearses each path in an independent populated database. The 21-version case verifies historical accounts, stock, orders, payments and legacy checkout retries. The 30-version case adds an offline sale, its credit note and an Udhar balance. The 39-version case adds a converted counter sale, an invoice, an Udhar repayment, released store credit, a partial return and daily goals. The runner verifies these records and prior client calls after applying the remaining migrations without reseeding. Fresh-install regressions use a separate database.
 
-Pass a release archive directory to test the standalone SQL files. The runner applies the appropriate file to each fixture, rejects an incorrect baseline and replay, and verifies the final migration history.
+Pass a release archive directory to test its standalone SQL. The v1.4 archive can supply just the 39-baseline artifact. The runner checks any supplied artifact against all baseline fixtures and rejects wrong histories and replays. Baselines without an artifact apply the pending migrations directly.
 
 ```sh
 scripts/qa/db-docker.sh --verify-upgrade-sql /path/to/release

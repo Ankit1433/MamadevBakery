@@ -230,3 +230,72 @@ end;
 \$\$;
 SQL
 printf 'Concurrent returns, store credit debits and unit changes respected locks. Disconnected sale and lost-response retries passed.\n'
+
+if [[ "$("${psql[@]}" -Atc "
+    select to_regprocedure('public.place_mixed_counter_order(uuid,jsonb,jsonb,uuid,bigint,bigint,boolean)') is not null
+  ")" == t ]]; then
+  mixed_credit_item=94500000-0000-0000-0000-000000000013
+  mixed_last_item=94500000-0000-0000-0000-000000000014
+  mixed_credit=94500000-0000-0000-0000-000000000016
+  other_credit=94500000-0000-0000-0000-000000000017
+  mixed_last=94500000-0000-0000-0000-000000000018
+  other_last=94500000-0000-0000-0000-000000000019
+  "${psql[@]}" -q -o /dev/null <<SQL
+insert into public.products (id, category_id, name, price, mrp, cost) values
+  ('$mixed_credit_item', '10000000-0000-0000-0000-000000000001', 'QA Mixed Credit Item', 2000, 2000, 400),
+  ('$mixed_last_item', '10000000-0000-0000-0000-000000000001', 'QA Mixed Last Item', 2000, 2000, 400);
+insert into public.inventory_batches (product_id, quantity) values
+  ('$mixed_credit_item', 4), ('$mixed_last_item', 1);
+set role authenticated;
+set request.jwt.claim.sub = '$first_staff';
+select public.save_mixed_counter_enabled(true);
+select public.record_counter_item_return(
+  '$sale', '94500000-0000-0000-0000-000000000015',
+  jsonb_build_object('$source_item', 1), 'Fund fixture credit', null, '$account'
+);
+SQL
+
+  mixed_credit_lines="[{\"product_id\":\"$mixed_credit_item\",\"quantity\":1,\"base_quantity\":1}]"
+  mixed_last_lines="[{\"product_id\":\"$mixed_last_item\",\"quantity\":1,\"base_quantity\":1}]"
+  cash_credit='{"cash":1000,"store_credit":1000}'
+  cash_upi='{"cash":500,"upi":1500}'
+  first_mixed_credit="select public.place_mixed_counter_order('$mixed_credit', '$mixed_credit_lines', '$cash_credit', '$account', 2000, 1200, false);"
+  first_mixed_last="select public.place_mixed_counter_order('$mixed_last', '$mixed_last_lines', '$cash_upi', null, 2000, 700, true);"
+
+  # Allow enough stock for both credit baskets to isolate the account lock
+  # as the reason why only one of them can settle.
+  race mixed-credit "$first_mixed_credit" \
+    "select public.place_mixed_counter_order('$other_credit', '$mixed_credit_lines', '$cash_credit', '$account', 2000, 1200, false);" \
+    'PT409: The sale exceeds the available store credit.'
+  race mixed-last "$first_mixed_last" \
+    "select public.place_mixed_counter_order('$other_last', '$mixed_last_lines', '$cash_upi', null, 2000, 700, true);" \
+    'P0001: Insufficient stock for QA Mixed Last Item.'
+
+  "${psql[@]}" -q -o /dev/null <<SQL
+set role authenticated;
+set request.jwt.claim.sub = '$first_staff';
+$first_mixed_credit
+$first_mixed_last
+reset role;
+do \$\$
+begin
+  if (select sum(quantity) from public.inventory_batches where product_id = '$mixed_credit_item') is distinct from 3
+    or (select sum(quantity) from public.inventory_batches where product_id = '$mixed_last_item') is distinct from 0
+    or (select sum(amount) from bakery_private.store_credit_entries where account_id = '$account') is distinct from 0
+    or exists (select from bakery_private.counter_retail_orders where request_id in ('$other_credit', '$other_last'))
+    or (select count(*) from bakery_private.counter_mixed_tenders t
+        join bakery_private.counter_retail_orders r using (order_id)
+        where r.request_id in ('$mixed_credit', '$mixed_last')) is distinct from 4
+    or (select sum(t.amount) from bakery_private.counter_mixed_tenders t
+        join bakery_private.counter_retail_orders r using (order_id)
+        where r.request_id in ('$mixed_credit', '$mixed_last')) is distinct from 4000
+    or (select sum(s.change_due) from bakery_private.counter_mixed_sales s
+        join bakery_private.counter_retail_orders r using (order_id)
+        where r.request_id in ('$mixed_credit', '$mixed_last')) is distinct from 400 then
+    raise exception 'Mixed checkout contention or retries changed settled totals and stock';
+  end if;
+end
+\$\$;
+SQL
+  printf 'Concurrent split payments consumed stock and customer credit once, with exact tender totals and change.\n'
+fi
