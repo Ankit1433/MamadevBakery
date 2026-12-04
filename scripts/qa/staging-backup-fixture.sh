@@ -4,7 +4,7 @@ umask 077
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 : "${BAKERY_QA_CONTAINER:?Run the archive fixture via db-docker.sh}"
-[[ "${BAKERY_QA_DATABASE:-}" == bakery_upgrade_30 ]]
+[[ "${BAKERY_QA_DATABASE:-}" == bakery_upgrade_39 ]]
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 ref=fixtureproject000001
@@ -13,7 +13,7 @@ backup="$root/deploy/staging_backup.sh"
 # Build the operator archive format from the already populated, migrated
 # local fixture. The exported schemas match the hosted capture helper.
 printf '%s\n' "$ref" >"$work/source-project-ref.txt"
-printf '%s\n' 802e3fdbafca4ab12d006fbf716336ef5b548e9a >"$work/app-revision.txt"
+git -C "$root" rev-parse HEAD >"$work/app-revision.txt"
 "$BAKERY_PSQL" -X -qAt -v ON_ERROR_STOP=1 \
   -c 'select version from supabase_migrations.schema_migrations order by version' >"$work/migration-history.txt"
 docker exec "$BAKERY_QA_CONTAINER" pg_dump -U postgres --format=custom --no-owner \

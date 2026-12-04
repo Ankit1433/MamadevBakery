@@ -42,8 +42,11 @@ SQL
 for migration in "${baseline[@]}"; do apply_migration "$migration"; done
 "${psql[@]}" <supabase/seed.sql
 "${psql[@]}" <scripts/qa/upgrade-before.sql
-if [[ "$count" == 30 ]]; then
+if (( count >= 30 )); then
   "${psql[@]}" <scripts/qa/upgrade-before-30.sql
+fi
+if (( count >= 39 )); then
+  "${psql[@]}" <scripts/qa/upgrade-before-39.sql
 fi
 
 migration_history() {
@@ -65,12 +68,21 @@ reject_upgrade() {
 if [[ -n "$release_sql_dir" ]]; then
   version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+.*$/\1/p' pubspec.yaml)
   artifact="$release_sql_dir/MamadevBakery-Staging-Upgrade-$version-from-$count.sql"
-  alternate=30
-  if [[ "$count" == 30 ]]; then alternate=21; fi
-  wrong_artifact="$release_sql_dir/MamadevBakery-Staging-Upgrade-$version-from-$alternate.sql"
-  test -s "$artifact"
-  test -s "$wrong_artifact"
-  reject_upgrade "$wrong_artifact"
+  found=false
+  for alternate in 21 30 39; do
+    candidate="$release_sql_dir/MamadevBakery-Staging-Upgrade-$version-from-$alternate.sql"
+    if [[ -f "$candidate" ]]; then
+      test -s "$candidate"
+      found=true
+      if [[ "$alternate" != "$count" ]]; then reject_upgrade "$candidate"; fi
+    fi
+  done
+  if ! "$found"; then
+    printf 'No standalone upgrade SQL for %s found in %s.\n' "$version" "$release_sql_dir" >&2
+    exit 1
+  fi
+fi
+if [[ -n "$release_sql_dir" && -f "$artifact" ]]; then
   "${psql[@]}" --file=- <"$artifact"
   reject_upgrade "$artifact"
 else
@@ -78,8 +90,11 @@ else
 fi
 
 "${psql[@]}" <scripts/qa/upgrade-after.sql
-if [[ "$count" == 30 ]]; then
+if (( count >= 30 )); then
   "${psql[@]}" <scripts/qa/upgrade-after-30.sql
+fi
+if (( count >= 39 )); then
+  "${psql[@]}" <scripts/qa/upgrade-after-39.sql
 fi
 actual=$(migration_history)
 expected=$(printf '%s\n' "${current[@]}" | sed -E 's@^supabase/migrations/([0-9]{14})_.*$@\1@')

@@ -71,16 +71,19 @@ export BAKERY_PSQL="$work/psql"
 
 "$BAKERY_PSQL" -X -v ON_ERROR_STOP=1 <"$root/scripts/qa/postgres-stubs.sql"
 if "$verify_upgrade"; then
-  # Keep the fresh install and both populated upgrade paths independent.
+  # Keep the fresh install and populated upgrade paths independent.
   # The shell runs entirely against the disposable component stubs.
-  for count in 21 30; do
+  for count in 21 30 39; do
     database="bakery_upgrade_$count"
     docker exec "$container" createdb -U postgres --template=postgres "$database"
     (
       cd "$root"
       export BAKERY_QA_DATABASE="$database"
-      manifest=scripts/qa/baseline-7018197.sha256
-      if [[ "$count" == 30 ]]; then manifest=scripts/qa/baseline-802e3fd.sha256; fi
+      case "$count" in
+        21) manifest=scripts/qa/baseline-7018197.sha256 ;;
+        30) manifest=scripts/qa/baseline-802e3fd.sha256 ;;
+        39) manifest=scripts/qa/baseline-4963db1.sha256 ;;
+      esac
       "$root/scripts/qa/db-upgrade.sh" "$count" "$manifest" "$upgrade_sql_dir"
     )
   done
@@ -165,6 +168,6 @@ SQL
   BAKERY_QA_DATABASE=bakery_restore "$root/scripts/qa/db-regression.sh"
   echo 'Recovery drill restored a customer order, order history, inventory, and authorization controls.'
   if "$verify_upgrade"; then
-    BAKERY_QA_DATABASE=bakery_upgrade_30 "$root/scripts/qa/staging-backup-fixture.sh"
+    BAKERY_QA_DATABASE=bakery_upgrade_39 "$root/scripts/qa/staging-backup-fixture.sh"
   fi
 fi

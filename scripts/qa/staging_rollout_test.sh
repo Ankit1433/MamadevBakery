@@ -6,6 +6,7 @@ fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/bin" "$fixture/repo/deploy" "$fixture/supabase/migrations"
 export BAKERY_ROLLOUT_FIXTURE="$fixture"
+export BAKERY_ROLLOUT_BASELINE=39
 export SUPABASE_PUBLISHABLE_KEY=sb_publishable_fixture_only
 export SUPABASE_PROJECT_REF=xioavpiakcvwxumpwvoe
 export PATH="$fixture/bin:$PATH"
@@ -13,13 +14,23 @@ cp "$root/deploy/staging_rollout.sh" "$fixture/repo/deploy/"
 for file in "$root"/supabase/migrations/*.sql; do
   touch "$fixture/supabase/migrations/${file##*/}"
 done
+# Keep one pending version in the simulation even when testing the baseline.
+touch "$fixture/supabase/migrations/20261201009999_rollout_fixture.sql"
 
 cat >"$fixture/bin/git" <<'SH'
 #!/usr/bin/env bash
 shift 2
 case "$1" in
   rev-parse) printf '%s\n' fixture-revision ;;
-  merge-base|diff) exit 0 ;;
+  merge-base) exit 0 ;;
+  diff)
+    if [[ " $* " == *' --diff-filter=a '* && -e "$BAKERY_ROLLOUT_FIXTURE/rewritten-migration" ]]; then
+      printf '%s\n' 'supabase/migrations/20261201000100_bakery_schema.sql'
+    fi
+    if [[ " $* " == *' --diff-filter=A '* && -e "$BAKERY_ROLLOUT_FIXTURE/backdated-migration" ]]; then
+      printf '%s\n' 'supabase/migrations/20261201000150_fixture_late_addition.sql'
+    fi
+    ;;
   archive) tar -c -C "$BAKERY_ROLLOUT_FIXTURE" supabase ;;
   *) exit 2 ;;
 esac
@@ -40,8 +51,8 @@ case "$1 $2" in
       version=${name%%_*}
       idx=$((idx + 1))
       actual=''
-      if [[ -e "$root/applied" ]] || ((idx <= 21)) ||
-          { [[ -e "$root/partially-applied" ]] && ((idx <= 22)); }; then actual=$version; fi
+      if [[ -e "$root/applied" ]] || ((idx <= BAKERY_ROLLOUT_BASELINE)) ||
+          { [[ -e "$root/partially-applied" ]] && ((idx <= BAKERY_ROLLOUT_BASELINE + 1)); }; then actual=$version; fi
       if [[ -e "$root/different-history" ]] && ((idx == 2)); then actual=20261201000001; fi
       printf '  %s | %s |\n' "$version" "$actual"
     done
@@ -68,7 +79,7 @@ case "$1" in
     for path in "$BAKERY_ROLLOUT_FIXTURE"/supabase/migrations/*.sql; do
       name=${path##*/}
       printf '%s\n' "${name%%_*}"
-    done | sed -n '1,21p' >"$3/migration-history.txt"
+    done | head -n "$BAKERY_ROLLOUT_BASELINE" >"$3/migration-history.txt"
     if [[ -e "$BAKERY_ROLLOUT_FIXTURE/change-during-backup" ]]; then
       touch "$BAKERY_ROLLOUT_FIXTURE/partially-applied"
     fi ;;
@@ -82,11 +93,25 @@ rollout=$fixture/repo/deploy/staging_rollout.sh
 "$rollout" plan >"$fixture/output"
 test ! -e "$fixture/applied"
 expected_count=$(find "$fixture/supabase/migrations" -type f -name '*.sql' | awk 'END { print NR }')
-grep -q "21 of $expected_count" "$fixture/output"
+grep -q "$BAKERY_ROLLOUT_BASELINE of $expected_count" "$fixture/output"
 
 if SUPABASE_PROJECT_REF=abcdefghijklmnopqrst "$rollout" plan >"$fixture/output" 2>&1; then
   printf 'A different project was accepted.\n' >&2; exit 1
 fi
+
+touch "$fixture/rewritten-migration"
+if "$rollout" plan >"$fixture/output" 2>&1; then
+  printf 'A modified baseline migration was accepted.\n' >&2; exit 1
+fi
+grep -q 'Published baseline migration files must remain intact' "$fixture/output"
+rm "$fixture/rewritten-migration"
+
+touch "$fixture/backdated-migration"
+if "$rollout" plan >"$fixture/output" 2>&1; then
+  printf 'A backdated migration was accepted.\n' >&2; exit 1
+fi
+grep -q 'New migrations must sort after the last published baseline' "$fixture/output"
+rm "$fixture/backdated-migration"
 
 touch "$fixture/different-history"
 if "$rollout" apply "$fixture/backup" >"$fixture/output" 2>&1; then
