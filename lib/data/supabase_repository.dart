@@ -69,7 +69,7 @@ class SupabaseBakeryRepository implements BakeryRepository {
             'cashier',
             'inventory',
           }.contains(role)) {
-        return (admin: false, role: null, capabilities: const {});
+        return (admin: false, role: null, capabilities: const <String>{});
       }
       final values = (response as Map)['capabilities'];
       return (
@@ -84,7 +84,7 @@ class SupabaseBakeryRepository implements BakeryRepository {
       return (
         admin: await _client.rpc('is_admin') == true,
         role: null,
-        capabilities: const {},
+        capabilities: const <String>{},
       );
     }
   }
