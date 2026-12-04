@@ -66,16 +66,18 @@ String _csvCell(Object? value) {
 }
 
 Future<pw.ThemeData> _analyticsPdfTheme() async {
-  final files = await Future.wait([
-    rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
-    rootBundle.load('assets/fonts/Roboto-Bold.ttf'),
-    rootBundle.load('assets/fonts/NotoSansGujarati-Regular.ttf'),
-    rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf'),
-  ]);
+  final regular = await rootBundle.load('assets/fonts/Roboto-Regular.ttf');
+  final bold = await rootBundle.load('assets/fonts/Roboto-Bold.ttf');
+  final gujarati = await rootBundle.load(
+    'assets/fonts/NotoSansGujarati-Regular.ttf',
+  );
+  final hindi = await rootBundle.load(
+    'assets/fonts/NotoSansDevanagari-Regular.ttf',
+  );
   return pw.ThemeData.withFont(
-    base: pw.Font.ttf(files[0]),
-    bold: pw.Font.ttf(files[1]),
-    fontFallback: [pw.Font.ttf(files[2]), pw.Font.ttf(files[3])],
+    base: pw.Font.ttf(regular),
+    bold: pw.Font.ttf(bold),
+    fontFallback: [pw.Font.ttf(gujarati), pw.Font.ttf(hindi)],
   );
 }
 
