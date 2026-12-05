@@ -47,6 +47,8 @@ In the staging project enable **Cron** (`pg_cron`). The external provider jobs a
 - `mamadev_staging_razorpay_reconcile` holds the same value as `RAZORPAY_RECONCILE_SECRET`.
 - `mamadev_staging_notification_worker` holds the same value as `BAKERY_NOTIFICATION_WORKER_SECRET`.
 
+To prepare only the weekly-order and birthday jobs, run [staging_in_app_cron.sql](../deploy/staging_in_app_cron.sql) in the verified staging SQL Editor. It reports aggregate due candidates, preserves existing schedules, and installs only missing in-app jobs with `active = false`. If it reports `cron_installed: false`, enable Supabase Cron before rerunning. Before an activation test, verify that only the dedicated fixtures would be due. The batch jobs run for every eligible account.
+
 After the migration rollout, inspect existing jobs in **Integrations → Cron** and avoid overlapping schedules for the same functions. Run [staging_schedulers.sql](../deploy/staging_schedulers.sql) in the verified staging SQL Editor. It installs four paused jobs. Reapplying the script updates the named jobs and pauses them. Activate each job from Cron after its prerequisites and test data are ready.
 
 | Job | Interval | To verify |
